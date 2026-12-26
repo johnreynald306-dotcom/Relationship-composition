@@ -1,0 +1,2372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relationship Composition</title>
+
+<style>
+/* ===== 1. BASE ===== */
+* { box-sizing: border-box; }
+
+:root {
+  --text: #f3f4ff;
+  --muted: #dfe2fa;
+  --accent: #9aa7c0;          /* JavaScript sets these from the biggest category */
+  --accent2: #7aa2e3;         /* ...and the second biggest */
+  --accent-text: #9aa7c0;
+  --on-accent: #14122e;
+  --bg-top: rgb(16, 20, 52);
+  --bg-bottom: rgb(40, 38, 92);
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  padding: 16px;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--text);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  background: linear-gradient(180deg, var(--bg-top), var(--bg-bottom));
+  background-attachment: fixed;
+}
+
+/* two soft glowing blobs in the corners, colored by your biggest categories */
+body::before, body::after {
+  content: ""; position: fixed; z-index: 0;
+  width: 340px; height: 340px; border-radius: 50%;
+  filter: blur(90px); opacity: 0.30; pointer-events: none;
+}
+body::before { top: -120px; left: -120px; background: var(--accent); }
+body::after  { bottom: -140px; right: -140px; background: var(--accent2); }
+
+.app { position: relative; z-index: 1; max-width: 520px; margin: 0 auto; overflow-anchor: none; }
+
+[hidden] { display: none !important; }
+
+/* floating hearts / sparkles / rain layer */
+.mood { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.particle { position: absolute; opacity: 0; }
+.particle.heart-p { bottom: -40px; animation: floatUp linear infinite; }
+.particle.rain-p {
+  top: -40px; width: 2px; border-radius: 2px;
+  background: linear-gradient(transparent, rgba(190, 170, 175, 0.8));
+  animation: rainFall linear infinite;
+}
+@keyframes floatUp {
+  0%   { transform: translateY(0) translateX(0) rotate(0deg); opacity: 0; }
+  10%  { opacity: 0.9; }
+  90%  { opacity: 0.9; }
+  100% { transform: translateY(-110vh) translateX(30px) rotate(25deg); opacity: 0; }
+}
+@keyframes rainFall {
+  0%   { transform: translateY(0); opacity: 0; }
+  10%  { opacity: 0.8; }
+  100% { transform: translateY(110vh); opacity: 0.5; }
+}
+
+/* ===== 2. HEADER + FORM CONTROLS ===== */
+header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+h1 { margin: 0; font-size: 1.5rem; }
+.sub { margin: 4px 0 0; color: var(--muted); font-size: 0.9rem; }
+
+select, input[type="text"], input[type="number"], textarea {
+  font: inherit; color: var(--text);
+  background: rgba(12, 10, 34, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 12px; padding: 10px 12px;
+}
+select option { color: #111; }
+::placeholder { color: rgba(255, 255, 255, 0.6); }
+input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.names { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+.field label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+.field input { width: 100%; }
+
+/* ===== 3. PANELS AND STEPS ===== */
+.panel {
+  margin-top: 16px; padding: 16px;
+  background: rgba(12, 10, 34, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 20px;
+}
+.step-head { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+.badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; border-radius: 50%;
+  font-weight: 800; font-size: 0.95rem;
+  color: var(--on-accent); background: var(--accent); text-shadow: none;
+  transition: background 0.3s;
+}
+.step-head h2, .panel h2 { margin: 0; font-size: 1.05rem; }
+.hint { margin: 0 0 12px; font-size: 0.85rem; color: var(--muted); }
+.warn { margin: 8px 0 0; min-height: 1.2em; font-size: 0.85rem; color: #ffd37a; }
+
+.link-btn {
+  font: inherit; font-size: 0.9rem; color: var(--muted);
+  background: none; border: none; padding: 8px 12px;
+  text-decoration: underline; cursor: pointer;
+}
+.center { text-align: center; }
+
+/* ===== 4. CATEGORY BUTTONS (chips) ===== */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  --c: #888; --on-c: #111;
+  padding: 9px 13px; font: inherit; font-size: 0.92rem; font-weight: 600;
+  color: var(--text); background: rgba(12, 10, 34, 0.55);
+  border: 2px solid var(--c); border-radius: 999px; cursor: pointer;
+  transition: background 0.2s, transform 0.1s;
+}
+.chip:active { transform: scale(0.95); }
+.chip[aria-pressed="true"] {
+  color: var(--on-c); background: var(--c); text-shadow: none;
+  box-shadow: 0 0 14px -2px var(--c);
+}
+
+/* ===== 5. PERCENT ROWS ===== */
+.row {
+  --c: #888;
+  margin-top: 10px; padding: 12px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-left: 6px solid var(--c);
+  border-radius: 16px;
+}
+.row-top { display: flex; align-items: center; gap: 8px; }
+.row-name { flex: 1; min-width: 0; font-weight: 700; word-break: break-word; }
+.pct-input { width: 78px; text-align: center; font-size: 1.15rem; font-weight: 800; padding: 8px; }
+.pct-sign { font-weight: 800; }
+.round-btn {
+  flex-shrink: 0; width: 40px; height: 40px; border-radius: 50%;
+  font: inherit; font-size: 1.25rem; color: var(--text);
+  background: rgba(12, 10, 34, 0.7); border: 1px solid rgba(255, 255, 255, 0.35); cursor: pointer;
+}
+.round-btn:disabled { opacity: 0.4; }
+.row-bottom { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.row-bottom input[type="range"] { flex: 1; }
+
+input[type="range"] {
+  -webkit-appearance: none; appearance: none;
+  height: 12px; border-radius: 6px; outline-offset: 6px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.2), var(--c, var(--accent)));
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 30px; height: 30px; border-radius: 50%;
+  background: #fff; border: 5px solid var(--c, var(--accent));
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 20px; height: 20px; border-radius: 50%;
+  background: #fff; border: 5px solid var(--c, var(--accent));
+}
+input[type="range"]:disabled { opacity: 0.5; }
+
+.row-actions { display: flex; gap: 10px; margin-top: 14px; }
+
+/* ===== 6. BUTTONS ===== */
+.btn {
+  flex: 1; padding: 14px; font: inherit; font-weight: 700;
+  color: var(--on-accent); background: var(--accent); text-shadow: none;
+  border: none; border-radius: 14px; cursor: pointer;
+  transition: background 0.3s, transform 0.1s;
+}
+.btn:active { transform: scale(0.97); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.btn.secondary {
+  color: var(--text); background: rgba(12, 10, 34, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+.actions { display: flex; gap: 10px; margin-top: 16px; }
+
+/* ===== 7. RESULT CARD (the part saved as an image) ===== */
+.result-card {
+  margin-top: 12px; padding: 18px;
+  background: linear-gradient(160deg, rgba(14, 10, 40, 0.66), rgba(14, 10, 40, 0.48));
+  border: 2px solid var(--accent);
+  border-radius: 24px;
+  box-shadow: 0 0 36px -10px var(--accent), 0 12px 30px rgba(0, 0, 0, 0.35);
+  transition: border-color 0.3s, box-shadow 0.3s;
+}
+.card-title { margin: 0; text-align: center; font-size: 0.8rem; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); }
+.card-names { margin: 6px 0 4px; text-align: center; font-size: 1.15rem; font-weight: 700; word-break: break-word; }
+
+.donut-wrap { display: flex; justify-content: center; margin: 14px 0 18px; }
+.donut {
+  position: relative; width: 210px; height: 210px; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 0 34px -6px var(--accent);
+}
+.donut::after {
+  content: ""; position: absolute; inset: 40px; border-radius: 50%;
+  background: #14102f; box-shadow: inset 0 0 16px rgba(0, 0, 0, 0.6);
+}
+.donut-center {
+  position: absolute; inset: 0; z-index: 1;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.donut-emoji { font-size: 2.4rem; line-height: 1.1; }
+.donut-top { font-size: 1.1rem; font-weight: 800; color: var(--accent-text); }
+
+.legend { display: grid; gap: 8px; }
+.lg-row {
+  --c: #888; position: relative; overflow: hidden;
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 12px; background: rgba(0, 0, 0, 0.28); border-radius: 12px;
+}
+.lg-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--c); opacity: 0.32; }
+.lg-dot { position: relative; width: 14px; height: 14px; border-radius: 50%; background: var(--c); flex-shrink: 0; }
+.lg-name { position: relative; flex: 1; min-width: 0; font-weight: 600; word-break: break-word; }
+.lg-pct { position: relative; font-weight: 800; }
+
+.message {
+  margin: 16px 0 0; padding: 14px 16px;
+  background: rgba(0, 0, 0, 0.30); border-radius: 16px;
+  line-height: 1.55; font-size: 1rem;
+}
+.card-foot { margin: 14px 0 0; text-align: center; font-size: 0.75rem; color: rgba(255, 255, 255, 0.7); }
+
+.edit-row { text-align: center; margin-top: 10px; }
+.lg-row.zero { opacity: 0.6; }
+
+/* ===== 8. FEEDBACK + LINKS ===== */
+.panel input[type="text"], .panel textarea { width: 100%; margin-bottom: 10px; }
+.panel textarea { resize: vertical; line-height: 1.5; }
+.fb-status { margin: 10px 0 0; min-height: 1.3em; font-size: 0.9rem; text-align: center; }
+
+.links { display: grid; gap: 10px; }
+.site-link {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 14px; font-weight: 600;
+  color: var(--text); text-decoration: none;
+  background: rgba(255, 255, 255, 0.10);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 14px;
+}
+a.site-link:active { transform: scale(0.98); }
+.site-link .ico { font-size: 1.4rem; }
+.site-link.disabled { opacity: 0.65; }
+.site-link .tag { margin-left: auto; font-size: 0.75rem; font-weight: 500; color: var(--muted); }
+
+footer { margin: 20px 0 8px; text-align: center; font-size: 0.8rem; color: rgba(255, 255, 255, 0.8); }
+
+/* ===== 9. POP-UP (edit message) ===== */
+.modal {
+  position: fixed; inset: 0; z-index: 20;
+  display: flex; align-items: center; justify-content: center;
+  padding: 16px; background: rgba(5, 6, 20, 0.72);
+}
+.modal-box {
+  width: 100%; max-width: 440px; max-height: 100%; overflow-y: auto;
+  padding: 18px; text-align: center;
+  background: #1b1a45; border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+}
+.modal-box h3 { margin: 0 0 6px; }
+.modal-box textarea { width: 100%; line-height: 1.5; resize: vertical; margin: 4px 0 12px; text-align: left; }
+.modal-actions { display: flex; gap: 10px; margin-top: 8px; }
+
+/* ===== 10. SCREEN 1: INTRO ===== */
+.screen-in { animation: fadeUp 0.6s ease both; }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+
+.intro {
+  position: fixed; inset: 0; z-index: 10;
+  display: flex; align-items: center; justify-content: center;
+  padding: 20px; overflow: hidden; text-shadow: none;
+  background: linear-gradient(160deg, #ffe9f2 0%, #ffd0e2 40%, #cfc3ff 100%);
+}
+.intro .lang-select {
+  position: absolute; top: 14px; right: 14px; z-index: 3;
+  color: #6b2557; background: rgba(255, 255, 255, 0.75); border: 1px solid rgba(255, 255, 255, 0.95);
+}
+.intro-floaters { position: absolute; inset: 0; pointer-events: none; }
+.heart { position: absolute; bottom: -40px; opacity: 0; animation: floatUp linear infinite; }
+
+.intro-card {
+  position: relative; z-index: 2; width: 100%; max-width: 380px;
+  padding: 26px 24px 28px; text-align: center;
+  background: rgba(255, 255, 255, 0.85); border: 2px solid rgba(255, 255, 255, 0.95);
+  border-radius: 32px; box-shadow: 0 20px 50px rgba(120, 50, 160, 0.30);
+  color: #6b2557;
+}
+.ring-wrap { position: relative; width: 190px; height: 190px; margin: 0 auto 14px; }
+.ring {
+  position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(#ff5c8a 0 22%, #ffb347 0 38%, #f2d45c 0 52%, #8be28a 0 66%, #6fcfc0 0 80%, #7aa2e3 0 92%, #b58bff 0 100%);
+  animation: spin 9s linear infinite;
+}
+.ring::after { content: ""; position: absolute; inset: 34px; border-radius: 50%; background: #fff; }
+.q-center {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-size: 5.2rem; font-weight: 900;
+  background: linear-gradient(160deg, #ff3d6e, #b58bff);
+  -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent;
+  animation: bob 2.4s ease-in-out infinite;
+}
+.em { position: absolute; font-size: 2rem; animation: wobble 2.8s ease-in-out infinite; }
+.e1 { left: -14px; top: 4px; }
+.e2 { right: -14px; top: 0; animation-delay: 0.5s; }
+.e3 { left: -10px; bottom: 6px; animation-delay: 1s; }
+.e4 { right: -10px; bottom: 4px; animation-delay: 1.5s; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes bob { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-6px) rotate(3deg); } }
+@keyframes wobble { 0%, 100% { transform: rotate(-12deg) scale(1); } 50% { transform: rotate(12deg) scale(1.15); } }
+
+.intro-title { margin: 0; font-family: Georgia, "Times New Roman", serif; font-style: italic; font-size: 1.9rem; line-height: 1.2; color: #b01e6a; }
+.intro-sub { margin: 12px 0 0; font-size: 0.95rem; color: #6b3a5f; line-height: 1.5; }
+.intro-btn {
+  margin-top: 24px; padding: 14px 52px;
+  font: inherit; font-weight: 800; font-size: 1.15rem; color: #fff;
+  background: linear-gradient(135deg, #ff5c8a, #9b6bff);
+  border: none; border-radius: 999px; cursor: pointer;
+  box-shadow: 0 8px 20px rgba(155, 107, 255, 0.45);
+  animation: beat 1.6s ease-in-out infinite;
+}
+.intro-btn:active { transform: scale(0.95); }
+@keyframes beat { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+
+@media (min-width: 600px) { body { padding: 32px; } }
+@media (prefers-reduced-motion: reduce) {
+  .heart, .ring, .q-center, .em, .intro-btn, .screen-in, .particle { animation: none; }
+}
+</style>
+</head>
+
+<body>
+
+<div class="mood" id="mood" aria-hidden="true"></div>
+
+<!-- ===== SCREEN 1: INTRO ===== -->
+<section class="intro" id="introScreen">
+  <select class="lang-select" aria-label="Language">
+    <option value="tgl">Taglish</option>
+    <option value="en">English</option>
+    <option value="tl">Filipino</option>
+  </select>
+
+  <div class="intro-floaters" id="introFloaters" aria-hidden="true"></div>
+
+  <div class="intro-card">
+    <div class="ring-wrap" aria-hidden="true">
+      <div class="ring"></div>
+      <div class="q-center">?</div>
+      <span class="em e1">&#129300;</span>
+      <span class="em e2">&#128563;</span>
+      <span class="em e3">&#129402;</span>
+      <span class="em e4">&#128584;</span>
+    </div>
+    <h2 class="intro-title" data-i18n="introTitle">What are we, really?</h2>
+    <p class="intro-sub" data-i18n="introSub">Pick what you feel, then see how it all adds up to 100%.</p>
+    <button type="button" class="intro-btn" id="okBtn" data-i18n="introBtn">Okay</button>
+  </div>
+</section>
+
+<!-- ===== SCREEN 2: THE COMPOSITION BUILDER ===== -->
+<main class="app" id="mainScreen" hidden>
+
+  <header>
+    <div>
+      <h1 data-i18n="title">Relationship Composition</h1>
+      <p class="sub" data-i18n="sub">What are we to each other, really?</p>
+    </div>
+    <select class="lang-select" aria-label="Language">
+      <option value="tgl">Taglish</option>
+      <option value="en">English</option>
+      <option value="tl">Filipino</option>
+    </select>
+  </header>
+
+  <section class="names">
+    <div class="field">
+      <label for="senderName" data-i18n="yourName">Your name</label>
+      <input type="text" id="senderName" maxlength="24" autocomplete="off" data-i18n-ph="phYou" placeholder="Type your name">
+    </div>
+    <div class="field">
+      <label for="recipientName" data-i18n="theirName">Their name</label>
+      <input type="text" id="recipientName" maxlength="24" autocomplete="off" data-i18n-ph="phThem" placeholder="Type their name">
+    </div>
+  </section>
+
+  <!-- STEP 1 -->
+  <section class="panel">
+    <div class="step-head"><span class="badge">1</span><h2 data-i18n="step1">What is this person to you?</h2></div>
+    <p class="hint" data-i18n="step1Hint">Tap every button that fits. You can pick up to 6.</p>
+    <div class="chips" id="chips"></div>
+    <p class="warn" id="maxHint" role="status"></p>
+  </section>
+
+  <!-- STEP 2 -->
+  <section class="panel">
+    <div class="step-head"><span class="badge">2</span><h2 data-i18n="step2">How much of each?</h2></div>
+    <p class="hint" data-i18n="step2Hint">The total always stays at 100%.</p>
+    <div id="rows"></div>
+    <div class="row-actions">
+      <button type="button" class="btn secondary" id="splitBtn" data-i18n="splitEven">Split evenly</button>
+      <button type="button" class="btn" id="showBtn" data-i18n="showResult">Show my result &darr;</button>
+    </div>
+  </section>
+
+  <!-- STEP 3 -->
+  <div class="step-head" style="margin-top:20px"><span class="badge">3</span><h2 data-i18n="step3">Your result</h2></div>
+
+  <section class="result-card" id="card">
+    <p class="card-title" data-i18n="cardTitle">Relationship Composition</p>
+    <p class="card-names" id="cardNames"></p>
+
+    <div class="donut-wrap">
+      <div class="donut" id="donut">
+        <div class="donut-center">
+          <div class="donut-emoji" id="donutEmoji">&#10067;</div>
+          <div class="donut-top" id="donutTop"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="legend" id="legend"></div>
+    <p class="message" id="message"></p>
+    <p class="card-foot">Relationship Composition</p>
+  </section>
+
+  <div class="edit-row">
+    <button type="button" class="link-btn" id="editMsgBtn" data-i18n="editMsg">&#9999;&#65039; Edit message</button>
+  </div>
+
+  <section class="actions">
+    <button type="button" class="btn" id="saveBtn" data-i18n="save">Save as Image</button>
+    <button type="button" class="btn secondary" id="shareBtn" data-i18n="share" hidden>Share</button>
+  </section>
+
+  <section class="panel" id="feedbackBox" hidden>
+    <h2 data-i18n="fbTitle">Leave a comment or suggestion</h2>
+    <p class="hint" data-i18n="fbHint">Have a message for the author, or an idea to make this page better? Tell me here.</p>
+    <form id="feedbackForm">
+      <input type="text" id="fbName" maxlength="40" autocomplete="off" data-i18n-ph="fbName" placeholder="Your name (optional)">
+      <textarea id="fbMessage" rows="4" maxlength="1000" required data-i18n-ph="fbMsg" placeholder="Type your comment or suggestion here..."></textarea>
+      <input type="checkbox" id="fbBot" tabindex="-1" autocomplete="off" style="display:none">
+      <button type="submit" class="btn" id="fbSend" data-i18n="fbSend" style="width:100%">Send</button>
+      <p class="fb-status" id="fbStatus" role="status"></p>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2 data-i18n="moreTitle">More from me</h2>
+    <div class="links" id="links" style="margin-top:12px"></div>
+  </section>
+
+  <footer>Relationship Composition</footer>
+</main>
+
+<!-- ===== EDIT MESSAGE POP-UP ===== -->
+<div class="modal" id="msgModal" hidden role="dialog" aria-modal="true" aria-labelledby="msgTitle">
+  <div class="modal-box">
+    <h3 id="msgTitle" data-i18n="msgTitle">Edit your message</h3>
+    <p class="hint" data-i18n="msgHint">Change anything you like, then tap Save.</p>
+    <textarea id="msgText" rows="10" maxlength="1500"></textarea>
+    <div class="modal-actions">
+      <button type="button" class="btn secondary" id="msgCancel" data-i18n="cancel">Cancel</button>
+      <button type="button" class="btn" id="msgSave" data-i18n="saveMsg">Save</button>
+    </div>
+    <button type="button" class="link-btn" id="msgReset" data-i18n="resetMsg">Reset to original</button>
+  </div>
+</div>
+
+<script>
+// ===== 0. SETTINGS YOU CAN EDIT =====
+// Comment box: paste your free Web3Forms access key between the quotes.
+// Until you do, the comment box stays hidden.
+const FEEDBACK_KEY = "PASTE_YOUR_WEB3FORMS_KEY_HERE";
+
+// Links to your other websites. Paste each website address between the quotes
+// of url: "" (example: url: "https://yourname.github.io/birthday/").
+// A link with an empty url shows as "coming soon" and cannot be tapped.
+const SITE_LINKS = [
+  { url: "", emoji: "\uD83D\uDC8C",   // love letter
+    label: { tgl: "Simple Message", en: "Simple Message", tl: "Simpleng Mensahe" } },
+  { url: "", emoji: "\uD83C\uDF82",   // birthday cake
+    label: { tgl: "Birthday Greetings", en: "Birthday Greetings", tl: "Pagbati sa Kaarawan" } },
+  { url: "", emoji: "\uD83D\uDCCF",   // ruler
+    label: { tgl: "Closeness Meter (slider)", en: "Closeness Meter (slider)", tl: "Sukatan ng Lapit (slider)" } },
+  { url: "", emoji: "\uD83D\uDD1E",   // 18+
+    label: { tgl: "Mature version (18+)", en: "Mature version (18+)", tl: "Bersyong pang-matanda (18+)" } }
+];
+
+const MAX_SELECTED = 6;     // most buttons that can be picked at once
+
+// ===== TEXT FOR THE INTERFACE (Taglish / English / Filipino) =====
+// The Taglish text starts as a copy of the Filipino text. Edit it as you like.
+const UI = {
+  tgl: {
+    "title": "Komposisyon ng Relasyon",
+    "sub": "Ano ba talaga tayo sa isa't isa?",
+    "yourName": "Pangalan mo",
+    "theirName": "Pangalan niya",
+    "phYou": "I-type ang pangalan mo",
+    "phThem": "I-type ang pangalan niya",
+    "cardTitle": "Komposisyon ng Relasyon",
+    "step1": "Ano siya sa iyo?",
+    "step1Hint": "I-tap ang lahat ng bagay na akma. Hanggang 6 ang pwede.",
+    "step2": "Gaano karami ang bawat isa?",
+    "step2Hint": "Laging 100% ang kabuuan. Kahit 0% ang isang pinili, lalabas pa rin ito sa mensahe mo.",
+    "step3": "Ang resulta mo",
+    "splitEven": "Hatiin nang pantay",
+    "showResult": "Ipakita ang resulta \u2193",
+    "maxMsg": "Hanggang 6 lang ang pwede.",
+    "emptyMsg": "Mag-tap ng kahit isang button sa itaas para makita ang resulta.",
+    "emptyRows": "Lalabas dito ang mga napili mo.",
+    "save": "I-save bilang Larawan",
+    "share": "I-share",
+    "editMsg": "\u270f\ufe0f I-edit ang mensahe",
+    "msgTitle": "I-edit ang mensahe mo",
+    "msgHint": "Palitan ang anumang gusto mo, tapos i-tap ang I-save. Tip: i-type muna ang dalawang pangalan. Kapag binago mo ang mga pinili o porsyento, babalik sa orihinal ang mensahe para laging tugma.",
+    "saveMsg": "I-save",
+    "cancel": "Kanselahin",
+    "resetMsg": "Ibalik sa orihinal",
+    "removeAria": "Alisin",
+    "introTitle": "Ano ba talaga tayo?",
+    "introSub": "Piliin kung ano ang nararamdaman mo, at tingnan kung paano ito nagiging 100%.",
+    "introBtn": "Okay",
+    "fbTitle": "Mag-iwan ng komento o suhestiyon",
+    "fbHint": "May mensahe ka ba para sa gumawa, o ideya para mapaganda ang page na ito? Sabihin mo rito.",
+    "fbName": "Pangalan mo (opsyonal)",
+    "fbMsg": "I-type ang komento o suhestiyon mo rito...",
+    "fbSend": "Ipadala",
+    "fbSending": "Ipinapadala...",
+    "fbThanks": "Salamat! Naipadala na ang mensahe mo.",
+    "fbError": "Pasensya na, hindi naipadala. Subukan ulit mamaya.",
+    "moreTitle": "Iba ko pang gawa",
+    "soon": "malapit na",
+    "defMe": "[pangalan mo]",
+    "defYou": "[pangalan niya]"
+  },
+  en: {
+    "title": "Relationship Composition",
+    "sub": "What are we to each other, really?",
+    "yourName": "Your name",
+    "theirName": "Their name",
+    "phYou": "Type your name",
+    "phThem": "Type their name",
+    "cardTitle": "Relationship Composition",
+    "step1": "What is this person to you?",
+    "step1Hint": "Tap every button that fits. You can pick up to 6.",
+    "step2": "How much of each?",
+    "step2Hint": "The total always stays at 100%. Even a 0% pick shows up in your message.",
+    "step3": "Your result",
+    "splitEven": "Split evenly",
+    "showResult": "Show my result \u2193",
+    "maxMsg": "You can pick up to 6 only.",
+    "emptyMsg": "Tap at least one button above to see your result.",
+    "emptyRows": "Your picks will show up here.",
+    "save": "Save as Image",
+    "share": "Share",
+    "editMsg": "\u270f\ufe0f Edit message",
+    "msgTitle": "Edit your message",
+    "msgHint": "Change anything you like, then tap Save. Tip: type both names first. If you change your picks or percentages later, the message goes back to the original so it still matches.",
+    "saveMsg": "Save",
+    "cancel": "Cancel",
+    "resetMsg": "Reset to original",
+    "removeAria": "Remove",
+    "introTitle": "What are we, really?",
+    "introSub": "Pick what you feel, then see how it all adds up to 100%.",
+    "introBtn": "Okay",
+    "fbTitle": "Leave a comment or suggestion",
+    "fbHint": "Have a message for the author, or an idea to make this page better? Tell me here.",
+    "fbName": "Your name (optional)",
+    "fbMsg": "Type your comment or suggestion here...",
+    "fbSend": "Send",
+    "fbSending": "Sending...",
+    "fbThanks": "Thank you! Your message was sent.",
+    "fbError": "Sorry, it didn't send. Please try again later.",
+    "moreTitle": "More from me",
+    "soon": "coming soon",
+    "defMe": "[your name]",
+    "defYou": "[their name]"
+  },
+  tl: {
+    "title": "Komposisyon ng Relasyon",
+    "sub": "Ano ba talaga tayo sa isa't isa?",
+    "yourName": "Pangalan mo",
+    "theirName": "Pangalan niya",
+    "phYou": "I-type ang pangalan mo",
+    "phThem": "I-type ang pangalan niya",
+    "cardTitle": "Komposisyon ng Relasyon",
+    "step1": "Ano siya sa iyo?",
+    "step1Hint": "I-tap ang lahat ng bagay na akma. Hanggang 6 ang pwede.",
+    "step2": "Gaano karami ang bawat isa?",
+    "step2Hint": "Laging 100% ang kabuuan. Kahit 0% ang isang pinili, lalabas pa rin ito sa mensahe mo.",
+    "step3": "Ang resulta mo",
+    "splitEven": "Hatiin nang pantay",
+    "showResult": "Ipakita ang resulta \u2193",
+    "maxMsg": "Hanggang 6 lang ang pwede.",
+    "emptyMsg": "Mag-tap ng kahit isang button sa itaas para makita ang resulta.",
+    "emptyRows": "Lalabas dito ang mga napili mo.",
+    "save": "I-save bilang Larawan",
+    "share": "I-share",
+    "editMsg": "\u270f\ufe0f I-edit ang mensahe",
+    "msgTitle": "I-edit ang mensahe mo",
+    "msgHint": "Palitan ang anumang gusto mo, tapos i-tap ang I-save. Tip: i-type muna ang dalawang pangalan. Kapag binago mo ang mga pinili o porsyento, babalik sa orihinal ang mensahe para laging tugma.",
+    "saveMsg": "I-save",
+    "cancel": "Kanselahin",
+    "resetMsg": "Ibalik sa orihinal",
+    "removeAria": "Alisin",
+    "introTitle": "Ano ba talaga tayo?",
+    "introSub": "Piliin kung ano ang nararamdaman mo, at tingnan kung paano ito nagiging 100%.",
+    "introBtn": "Okay",
+    "fbTitle": "Mag-iwan ng komento o suhestiyon",
+    "fbHint": "May mensahe ka ba para sa gumawa, o ideya para mapaganda ang page na ito? Sabihin mo rito.",
+    "fbName": "Pangalan mo (opsyonal)",
+    "fbMsg": "I-type ang komento o suhestiyon mo rito...",
+    "fbSend": "Ipadala",
+    "fbSending": "Ipinapadala...",
+    "fbThanks": "Salamat! Naipadala na ang mensahe mo.",
+    "fbError": "Pasensya na, hindi naipadala. Subukan ulit mamaya.",
+    "moreTitle": "Iba ko pang gawa",
+    "soon": "malapit na",
+    "defMe": "[pangalan mo]",
+    "defYou": "[pangalan niya]"
+  }
+};
+
+// ===== THE CATEGORIES =====
+const BASE_CATS = [
+  {
+    "id": "stranger",
+    "emoji": "\ud83d\ude36",
+    "color": "#8fb8c9",
+    "name": {
+      "tgl": "Estranghero",
+      "en": "Stranger",
+      "tl": "Estranghero"
+    }
+  },
+  {
+    "id": "enemy",
+    "emoji": "\ud83d\ude20",
+    "color": "#e5484d",
+    "name": {
+      "tgl": "Kaaway",
+      "en": "Enemy",
+      "tl": "Kaaway"
+    }
+  },
+  {
+    "id": "acquaintance",
+    "emoji": "\ud83d\udc4b",
+    "color": "#6fcfc0",
+    "name": {
+      "tgl": "Kakilala",
+      "en": "Acquaintance",
+      "tl": "Kakilala"
+    }
+  },
+  {
+    "id": "friend",
+    "emoji": "\ud83e\udd1d",
+    "color": "#8be28a",
+    "name": {
+      "tgl": "Kaibigan",
+      "en": "Friend",
+      "tl": "Kaibigan"
+    }
+  },
+  {
+    "id": "bestfriend",
+    "emoji": "\ud83c\udf1f",
+    "color": "#f2d45c",
+    "name": {
+      "tgl": "Best friend",
+      "en": "Best friend",
+      "tl": "Best friend"
+    }
+  },
+  {
+    "id": "bff",
+    "emoji": "\ud83d\udc6f",
+    "color": "#ffb347",
+    "name": {
+      "tgl": "BFF",
+      "en": "BFF",
+      "tl": "BFF"
+    }
+  },
+  {
+    "id": "sibling",
+    "emoji": "\ud83e\uddf8",
+    "color": "#5fb7ff",
+    "name": {
+      "tgl": "Parang kapatid",
+      "en": "Sibling-like",
+      "tl": "Parang kapatid"
+    }
+  },
+  {
+    "id": "parents",
+    "emoji": "\ud83d\udc6a",
+    "color": "#b58bff",
+    "name": {
+      "tgl": "Parang magulang",
+      "en": "Parent-like",
+      "tl": "Parang magulang"
+    }
+  },
+  {
+    "id": "crush",
+    "emoji": "\ud83d\ude0d",
+    "color": "#ff8fab",
+    "name": {
+      "tgl": "Crush",
+      "en": "Crush",
+      "tl": "Crush"
+    }
+  },
+  {
+    "id": "partner",
+    "emoji": "\ud83d\udc95",
+    "color": "#ff5c8a",
+    "name": {
+      "tgl": "Boyfriend / Girlfriend",
+      "en": "Boyfriend / Girlfriend",
+      "tl": "Boyfriend / Girlfriend"
+    }
+  },
+  {
+    "id": "spouse",
+    "emoji": "\ud83d\udc8d",
+    "color": "#ff3d6e",
+    "name": {
+      "tgl": "Asawa",
+      "en": "Wife / Husband",
+      "tl": "Asawa"
+    }
+  }
+];
+
+// Which family each category belongs to (for pair messages, bridges and the mood)
+const GROUP = {
+  "stranger": "stranger",
+  "enemy": "foe",
+  "acquaintance": "friend",
+  "friend": "friend",
+  "bestfriend": "friend",
+  "bff": "friend",
+  "sibling": "family",
+  "parents": "family",
+  "crush": "crush",
+  "partner": "romance",
+  "spouse": "romance"
+};
+
+// ===== MESSAGES (Taglish / English / Filipino) =====
+const MSG = {
+  tgl: {
+    "breakdown": "Ako si {me}, at para sa akin, {you}, ikaw ay {list}.",
+    "and": "at",
+    "more": "May {pct}% na \u201c{name}\u201d din sa halo.",
+    "strength": {
+      "full": "Hindi ito \u201csiguro\u201d para sa akin. Buong 100% ito.",
+      "strong": "Malakas ang {pct}% na ito, at hindi ako nalilito sa bahaging ito.",
+      "split": "Walang iisang tawag na sapat, kaya maraming pinili ko."
+    },
+    "same": "Kung pipili ako, mas {a} ka kaysa {b} para sa akin.",
+    "cats": {
+      "stranger": {
+        "lead": [
+          "{you}, hindi pa talaga kita kilala. Estranghero ka pa sa akin, at okay lang iyon.",
+          "{you}, halos estranghero ka pa sa akin ngayon, pero may kuryosidad ako sa iyo."
+        ],
+        "feel": [
+          "Kuryoso ako kung sino ka, at hindi ako nagmamadaling alamin.",
+          "May layo pa sa pagitan natin, at okay lang akong magsimula sa umpisa."
+        ],
+        "side": "May bahagi pa ring hindi ko alam tungkol sa iyo, dahil nagsisimula pa lang tayong magkakilala.",
+        "zero": "{you}, hindi ka na estranghero sa akin: 0% ng nararamdaman ko ay ang layo na iyon."
+      },
+      "enemy": {
+        "lead": [
+          "{you}, madalas tayong magkasagupa, at aaminin ko, mahirap maging magaan ang loob ko sa iyo ngayon.",
+          "{you}, may tensyon sa pagitan natin, at hindi ko ito kayang itanggi."
+        ],
+        "feel": [
+          "Kapag malapit ka, tensyonado ako, at mas gusto kong sabihin ito nang tapat kaysa magkunwari.",
+          "Mahirap magpakawala ng depensa kapag nandiyan ka, at pagod na akong magpanggap na madali ito."
+        ],
+        "side": "May tensyon din sa pagitan natin na hindi ko mapapalampas.",
+        "zero": "{you}, hindi kita tinitingnan bilang kaaway: 0% ng nararamdaman ko ay galit o tensyon."
+      },
+      "acquaintance": {
+        "lead": [
+          "{you}, kilala kita nang sapat para bumati kahit saan, at masaya akong nakikita ka.",
+          "{you}, kadalasan kakilala kita, at gusto kong nakikita ka."
+        ],
+        "feel": [
+          "Magaan at palakaibigan ang pakiramdam, walang bigat, magagaan na batian lang.",
+          "Nag-eenjoy ako sa maliliit nating sandali, kahit hindi pa tayo mas malalim."
+        ],
+        "side": "Kakilala rin kita, at masaya akong nakakasalubong ka.",
+        "zero": "{you}, hindi ito pakiramdam ng simpleng kakilala: 0% itong kaswal."
+      },
+      "friend": {
+        "lead": [
+          "{you}, tunay kang kaibigan sa akin. Pinagkakatiwalaan kita at masaya akong nasa buhay kita.",
+          "{you}, kadalasan kaibigan ang turing ko sa iyo, masaya kang kasama at kausap."
+        ],
+        "feel": [
+          "Kapag kasama ka, nakakapagpahinga ako, nakakatawa, at nasasabi ko ang laman ng isip ko.",
+          "Pinagagaan mo ang mga ordinaryo kong araw, at mas mahalaga iyon kaysa sa inaakala mo."
+        ],
+        "side": "May bahagi sa akin na simpleng kaibigan lang ang turing sa iyo.",
+        "zero": "{you}, maaaring kaibigan kita sa papel, pero 0% ng nararamdaman ko ay pagkakaibigan lang."
+      },
+      "bestfriend": {
+        "lead": [
+          "{you}, ikaw ang best friend ko. Nagagawa kong maging totoo sa harap mo.",
+          "{you}, halos best friend kita, ikaw ang una kong pinagsasabihan."
+        ],
+        "feel": [
+          "Kilala mo ako sa paraang kakaunti lang ang nakakaalam, kaya mahalaga ka sa akin.",
+          "Sa iyo ko unang sinasabi ang mga bagay bago kaninuman, at hindi ko na iyon pinag-iisipan."
+        ],
+        "side": "Best friend rin ang turing ko sa iyo, isang taong inaasahan ko.",
+        "zero": "{you}, kahit best friend kita sa maraming paraan, 0% ng nararamdaman ko ang nananatili sa kahong iyon."
+      },
+      "bff": {
+        "lead": [
+          "{you}, ikaw ang BFF ko, ang taong kasama ko sa lahat.",
+          "{you}, halos BFF kita, at nasa likod mo ako anuman ang mangyari."
+        ],
+        "feel": [
+          "Kahit magbago ang lahat, isa ka sa mga taong lagi kong pipiliin.",
+          "Nasa likod natin ang isa't isa, at hindi ko ito binabalewala."
+        ],
+        "side": "BFF rin ang turing ko sa iyo, isang taong lagi kong sasamahan.",
+        "zero": "{you}, baka BFF kita, pero 0% ng nararamdaman ko ay pang-BFF."
+      },
+      "sibling": {
+        "lead": [
+          "{you}, parang kapatid ang turing ko sa iyo. Nagbibiruan tayo, pero lagi kitang poprotektahan.",
+          "{you}, kadalasan parang pamilya ka sa akin, parang kapatid na pinili ko."
+        ],
+        "feel": [
+          "Poprotektahan kita, aasarin kita, at pupunta pa rin ako sa pinto mo kahit hatinggabi.",
+          "Tapat at kahit ano pa man ang malasakit na ito, hindi na kailangang ipaliwanag."
+        ],
+        "side": "May bahagi sa akin na parang kapatid ang turing sa iyo, na ipagtatanggol ko agad.",
+        "zero": "{you}, hindi kita tinitingnan na parang kapatid: 0% iyon ng nararamdaman ko."
+      },
+      "parents": {
+        "lead": [
+          "{you}, parang magulang ang turing ko sa iyo. Hinahangaan kita at nagpapasalamat ako sa malasakit mo.",
+          "{you}, kadalasan parang magulang ang turing ko sa iyo, may gumagabay at nagmamalasakit sa akin."
+        ],
+        "feel": [
+          "Nagpapasalamat ako sa bawat gabay, pakikinig, at paniniwala mo sa akin.",
+          "Parang ligtas na lugar ang malasakit mo na laging mababalikan ko."
+        ],
+        "side": "May bahagi sa akin na tumitingala sa iyo na parang magulang.",
+        "zero": "{you}, hindi kita tinitingnan na parang magulang: 0% iyon ng nararamdaman ko."
+      },
+      "crush": {
+        "lead": [
+          "{you}, malaki ang crush ko sa iyo. Lumalakas ang tibok ng puso ko kapag malapit ka.",
+          "{you}, kadalasan crush kita. Napapangiti ako nang sobra kapag ikaw ang usapan."
+        ],
+        "feel": [
+          "Lahat ng ginagawa mo ay parang mas malaki kaysa sa totoo, at napapansin ko lahat.",
+          "Kinakabahan ako, nag-ooverthink, at napapangiti sa phone, dahil lang sa iyo."
+        ],
+        "side": "May kaunti rin akong crush sa iyo, at inaalam ko pa kung ano ang gagawin ko rito.",
+        "zero": "{you}, walang crush dito: 0% ng nararamdaman ko ang kilig na iyon."
+      },
+      "partner": {
+        "lead": [
+          "{you}, ikaw ang boyfriend o girlfriend ko, at mahal kita nang lubos.",
+          "{you}, kadalasan boyfriend o girlfriend ang turing ko sa iyo, at gusto kong sabay tayong lumago."
+        ],
+        "feel": [
+          "Panatag, excited at inaalagaan ang pakiramdam ko, at gusto kitang patuloy na piliin.",
+          "Payapa at kapana-panabik ang magmahal sa iyo, at ayaw kong ituring itong basta lang."
+        ],
+        "side": "May bahagi sa atin na boyfriend at girlfriend na, at totoo at matamis iyon.",
+        "zero": "{you}, hindi pagiging boyfriend o girlfriend ang nararamdaman ko ngayon: 0% iyon sa ngayon."
+      },
+      "spouse": {
+        "lead": [
+          "{you}, ikaw ang asawang nakikita ko sa puso ko, ang taong gusto kong makasama habambuhay.",
+          "{you}, kadalasan ikaw ang nakikita kong kasama habambuhay, isang kinabukasang masaya kong bubuuin kasama ka."
+        ],
+        "feel": [
+          "Kapag iniisip ko ang hinaharap, nandoon ka na, pati sa tahimik at ordinaryong mga araw.",
+          "Hindi lang sandali ang gusto ko sa iyo, buong buhay, kasama ang lahat ng ordinaryong araw."
+        ],
+        "side": "May bahagi sa akin na nakikita ka na bilang taong gusto kong makasama habambuhay.",
+        "zero": "{you}, hindi kasama sa nararamdaman ko ngayon ang buong buhay na magkasama: 0% iyon sa ngayon."
+      }
+    },
+    "bridge": {
+      "friend>crush": "Ligtas at komportable ang pagkakaibigan, pero lumampas na rito ang nararamdaman ko, at mas gusto kong maging tapat kaysa itago ito.",
+      "friend>romance": "Hindi na sapat ang pagkakaibigan para ilarawan ito. Pagmamahal ang nararamdaman ko, at totoo ito.",
+      "friend>family": "Hindi ito simpleng pagiging magkaibigan. Mas malalim at mas maprotektahan ito.",
+      "friend>foe": "Hindi ito pagkakaibigan. Tensyon ito, at hindi ko ito maitatago bilang iba.",
+      "crush>friend": "Walang kilig dito, isang panatag at komportableng samahan lang, at okay iyon.",
+      "crush>family": "Parang pamilya ang malasakit ko sa iyo, hindi romantiko.",
+      "crush>foe": "Walang romantiko rito. Higit sa lahat ay banggaan.",
+      "romance>friend": "Wala akong romantikong iniisip. Payak at tapat na pagkakaibigan ang nararamdaman ko.",
+      "romance>crush": "Crush pa rin ito, kilig lang at wala pang mas seryoso, at hindi ako nagkukunwaring higit pa rito.",
+      "family>friend": "Hindi ito ang uri ng samahan ng magkapatid o magulang. Pagkakaibigan ito.",
+      "family>crush": "Hindi ito pakiramdam ng pamilya. Romantiko ang nararamdaman ko.",
+      "family>romance": "Hindi ito pagmamahal ng pamilya. Romantiko ito, diretsahan.",
+      "foe>friend": "Walang galit dito, init at tiwala lang.",
+      "foe>crush": "Hindi ako galit sa iyo. Kilig ang nandito na hindi ko mapatay.",
+      "foe>romance": "Wala nang galit dito, pagmamahal na lang.",
+      "stranger>crush": "Hindi na ako nakakaramdam na estranghero ka, at patunay ang crush ko."
+    },
+    "bridgeDefault": {
+      "stranger": "Masasabi kong nasa simula pa lang tayo ng pagkakakilala.",
+      "foe": "Hindi ako magkukunwaring mas malambot ito kaysa sa totoo.",
+      "friend": "Mainit, payak at tapat: ganyan kita tinitingnan.",
+      "family": "Maprotektahan at parang pamilya ang lapit na ito.",
+      "crush": "Kilig ang nandito na hindi ko mapatay.",
+      "romance": "Mas malalim ito kaysa kilig: pagmamahal ito."
+    },
+    "special": {
+      "crush+friend": {
+        "even": "{you}, nasa gitna ka para sa akin: kaibigang pinahahalagahan ko at crush na hindi ko maiwasan.",
+        "first": "{you}, mas malakas na ang crush sa akin kaysa sa pagkakaibigan, at kinakabahan at masaya ako rito.",
+        "second": "{you}, kadalasan kaibigan kita na pinahahalagahan ko, may tahimik na crush na hindi ko pa alam kung ano ang gagawin."
+      },
+      "friend+romance": {
+        "even": "{you}, ikaw ang pinakamalapit kong kaibigan at ang mahal ko. Magaan at kapana-panabik ang pakiramdam kapag kasama ka.",
+        "first": "{you}, kadalasan kaibigan kita, at may romantikong bahagi sa atin na natural ang dating.",
+        "second": "{you}, kadalasan ikaw ang mahal ko, at mabuti na rin na kaibigan kita, kaya mas matatag tayo."
+      },
+      "family+friend": {
+        "even": "{you}, kaibigan kang parang pamilya. Komportable ako sa iyo sa paraang bihira.",
+        "first": "{you}, kadalasan parang pamilya ka sa akin, at pinagpala akong kaibigan din kita.",
+        "second": "{you}, kadalasan kaibigan kita, pero may bahagi sa iyo na parang pamilya."
+      },
+      "foe+friend": {
+        "even": "{you}, magkaibigan tayo na minsan ay nagkakasagupa. Magulo, pero hindi ito walang kabuluhan.",
+        "first": "{you}, mas madalas na tayong nagtatalo kaysa nagkakasundo ngayon, kahit may natitira pang pagkakaibigan.",
+        "second": "{you}, kadalasan magkaibigan tayo, kahit minsan ay nagkakasagupa at nagiging tensyonado."
+      },
+      "crush+foe": {
+        "even": "{you}, love-hate ang meron tayo: naiinis ako sa iyo at gusto rin kita, minsan sa iisang minuto lang.",
+        "first": "{you}, naiinis ako sa iyo, pero kadalasan ay nananalo ang crush ko.",
+        "second": "{you}, madalas tayong magkasagupa, kahit may kaunting crush akong sinusubukang balewalain."
+      },
+      "crush+stranger": {
+        "even": "{you}, halos hindi pa kita kilala, pero may kuryosidad at kaunting hatak ako sa iyo.",
+        "first": "{you}, hindi pa kita kilala nang husto, pero narito na ang crush ko, malakas at malinaw.",
+        "second": "{you}, kadalasan estranghero ka pa, may maliit na kislap ng crush na napansin ko."
+      }
+    },
+    "closing": {
+      "tense": "Tapat kong sinasabi ito, at sana balang araw ay makahanap tayo ng kapayapaan.",
+      "mixed": "Magulo ito, pero hindi natin kailangang ayusin ang lahat ngayon.",
+      "unsure": "Hindi ko pa alam kung ano ang itatawag dito. Mas gusto kong maging tapat kaysa magkunwari, at hindi ako nagmamadali.",
+      "love": "Mahalaga ka sa akin, at gusto kong malaman mo iyon.",
+      "new": "Baka ang panahon ang magsabi ng higit pa, at bukas ako na makilala ka.",
+      "family": "Salamat sa pagiging pamilya sa akin sa lahat ng paraang mahalaga.",
+      "warm": "Salamat sa pagiging bahagi ng buhay ko."
+    }
+  },
+  en: {
+    "breakdown": "I, {me}, see you, {you}, as {list}.",
+    "and": "and",
+    "more": "There's also {pct}% \u201c{name}\u201d in the mix.",
+    "strength": {
+      "full": "It's not a \u201cmaybe\u201d for me. It's a full 100%.",
+      "strong": "It's a strong {pct}%, and I'm not confused about that part.",
+      "split": "No single label covers it, which is exactly why I picked more than one."
+    },
+    "same": "If I had to choose, you're more {a} than {b} to me.",
+    "cats": {
+      "stranger": {
+        "lead": [
+          "{you}, I honestly don't know you yet. You're still a stranger to me, and I'm okay with that.",
+          "{you}, you're mostly a stranger to me for now, but I'm curious about you."
+        ],
+        "feel": [
+          "I'm curious about who you are, and I'm in no hurry to figure it out.",
+          "There's a distance between us, and I'm okay with starting from the beginning."
+        ],
+        "side": "Part of this is still unknown, since we're just getting to know each other.",
+        "zero": "{you}, you're not a stranger to me anymore: 0% of what I feel is that distance."
+      },
+      "enemy": {
+        "lead": [
+          "{you}, we clash a lot, and honestly it's hard to feel warm toward you right now.",
+          "{you}, there's real tension between us, and I can't pretend it isn't there."
+        ],
+        "feel": [
+          "Being near you puts me on edge, and I'd rather say that honestly than pretend.",
+          "It's hard to let my guard down around you, and I'm tired of acting like it's easy."
+        ],
+        "side": "There's also some tension between us that I can't ignore.",
+        "zero": "{you}, I don't see you as an enemy: there's 0% hostility in what I feel."
+      },
+      "acquaintance": {
+        "lead": [
+          "{you}, I know you well enough to say hi anywhere, and I'm happy to see you around.",
+          "{you}, you're mostly someone I know from around, and I like seeing you."
+        ],
+        "feel": [
+          "It's a friendly, light kind of feeling, nothing heavy, just easy hellos.",
+          "I enjoy our little moments, even if we haven't gone deeper yet."
+        ],
+        "side": "I also see you as someone I know and enjoy running into.",
+        "zero": "{you}, this doesn't feel like a casual acquaintance thing: it's 0% casual."
+      },
+      "friend": {
+        "lead": [
+          "{you}, you're truly a friend to me. I trust you and I'm glad you're in my life.",
+          "{you}, you're mostly a friend to me, someone I enjoy talking to and being around."
+        ],
+        "feel": [
+          "Around you I can relax, laugh, and say what's on my mind.",
+          "You make ordinary days lighter, and that means more than you probably know."
+        ],
+        "side": "Part of me simply sees you as a good friend.",
+        "zero": "{you}, you may be a friend on paper, but 0% of what I feel is just friendship."
+      },
+      "bestfriend": {
+        "lead": [
+          "{you}, you're my best friend. I can be completely myself around you.",
+          "{you}, you're mostly my best friend, the person I tell things to first."
+        ],
+        "feel": [
+          "You know me in a way few people do, and that makes you precious to me.",
+          "I tell you things before I tell anyone else, and I don't even have to think about it."
+        ],
+        "side": "You're also like a best friend to me, someone I really rely on.",
+        "zero": "{you}, you might be my best friend in many ways, but 0% of what I feel stays in that box."
+      },
+      "bff": {
+        "lead": [
+          "{you}, you're my BFF, my person through everything.",
+          "{you}, you're mostly my BFF, and I'd have your back no matter what."
+        ],
+        "feel": [
+          "No matter how things change, you're one of the people I'd always choose.",
+          "We have each other's backs, and I never take that for granted."
+        ],
+        "side": "You're also a BFF to me, someone I'd always stand beside.",
+        "zero": "{you}, you might be my BFF, but 0% of what I feel is BFF-style."
+      },
+      "sibling": {
+        "lead": [
+          "{you}, you feel like a sibling to me. We tease each other, but I'd always protect you.",
+          "{you}, you mostly feel like family, like a sibling I chose."
+        ],
+        "feel": [
+          "I'd protect you, tease you, and still show up at your door at midnight.",
+          "It's a loyal, no-matter-what kind of care, the kind you don't have to explain."
+        ],
+        "side": "A part of me feels like you're a sibling, someone I'd defend without thinking.",
+        "zero": "{you}, I don't see you like a sibling at all: that's 0% of what I feel."
+      },
+      "parents": {
+        "lead": [
+          "{you}, you're like a parent figure to me. I look up to you and I'm thankful for your care.",
+          "{you}, you're mostly like a parent figure to me, someone who guides and cares for me."
+        ],
+        "feel": [
+          "I'm grateful for every time you guided me, listened, or simply believed in me.",
+          "Your care feels like a safe place I can always come back to."
+        ],
+        "side": "There's a part of me that looks up to you like a parent.",
+        "zero": "{you}, I don't see you like a parent figure: that's 0% of what I feel."
+      },
+      "crush": {
+        "lead": [
+          "{you}, I have a big crush on you. My heart gets noisy whenever you're near.",
+          "{you}, you're mostly my crush. I smile a little too much when it's about you."
+        ],
+        "feel": [
+          "Every little thing you do feels bigger than it probably is, and I notice all of it.",
+          "I get nervous, I overthink, and I smile at my phone, all because of you."
+        ],
+        "side": "I also have a little crush on you, though I'm still figuring out what to do about it.",
+        "zero": "{you}, there's no crush in this: 0% of what I feel is that flutter."
+      },
+      "partner": {
+        "lead": [
+          "{you}, you're my boyfriend or girlfriend, and I care for you deeply.",
+          "{you}, you're mostly my boyfriend or girlfriend, someone I want to keep growing with."
+        ],
+        "feel": [
+          "I feel safe, excited and cared for, and I want to keep choosing you.",
+          "Loving you feels both calm and exciting, and I never want to take it for granted."
+        ],
+        "side": "A part of us is already boyfriend and girlfriend, and that part is sweet and real.",
+        "zero": "{you}, being boyfriend and girlfriend isn't what I feel right now: that's 0% for now."
+      },
+      "spouse": {
+        "lead": [
+          "{you}, you're the husband or wife I see in my heart, the person I want to spend my whole life with.",
+          "{you}, you're mostly the person I picture a whole life with, a future I'd happily build with you."
+        ],
+        "feel": [
+          "When I picture my future, you're already in it, even on the quiet, ordinary days.",
+          "I don't just want a moment with you, I want a whole life, with all its ordinary days."
+        ],
+        "side": "A part of me already sees you as the person I'd want to live my whole life with.",
+        "zero": "{you}, spending a whole life together isn't part of what I feel right now: that's 0% for now."
+      }
+    },
+    "bridge": {
+      "friend>crush": "Friendship is safe and comfortable, but what I feel has grown past it, and I'd rather be honest than hide it.",
+      "friend>romance": "Friendship isn't enough to describe it anymore. What I feel is love, and it's real.",
+      "friend>family": "It isn't a casual friend kind of closeness. It's deeper and more protective than that.",
+      "friend>foe": "It's not friendship. It's tension, and I can't dress it up as anything else.",
+      "crush>friend": "There's no spark here, just a steady, comfortable bond, and that's perfectly okay.",
+      "crush>family": "My care for you is protective and family-like, not romantic.",
+      "crush>foe": "Nothing about this is romantic. It's mostly friction.",
+      "romance>friend": "I'm not thinking of anything romantic. What I feel is simple, honest friendship.",
+      "romance>crush": "It's still a crush, a flutter and nothing more serious yet, and I'm not pretending it's more.",
+      "family>friend": "It isn't that sibling or parent kind of bond. It's friendship.",
+      "family>crush": "It's not a family kind of feeling at all. What I feel is romantic.",
+      "family>romance": "It isn't a family kind of love. It's romantic, plain and simple.",
+      "foe>friend": "There's no hostility here, only warmth and trust.",
+      "foe>crush": "I'm not angry at you. What's here is a flutter I can't switch off.",
+      "foe>romance": "There's no anger left in this, only love.",
+      "stranger>crush": "I don't feel like a stranger to you anymore, and my crush is the proof."
+    },
+    "bridgeDefault": {
+      "stranger": "I'd say we're still at the start of knowing each other.",
+      "foe": "I won't pretend it's anything softer than it is.",
+      "friend": "Warm, simple and honest: that's how I see you.",
+      "family": "It's a protective, family kind of closeness.",
+      "crush": "What's here is a flutter I can't switch off.",
+      "romance": "What's here is deeper than a flutter: it's love."
+    },
+    "special": {
+      "crush+friend": {
+        "even": "{you}, you're right in the middle for me: a friend I treasure and a crush I can't ignore.",
+        "first": "{you}, the crush in me is louder than the friend in me, and it makes me nervous and happy.",
+        "second": "{you}, you're mostly a friend I treasure, with a quiet crush I'm still deciding what to do with."
+      },
+      "friend+romance": {
+        "even": "{you}, you're both my closest friend and my love. Being with you feels easy and exciting at the same time.",
+        "first": "{you}, you're mostly my friend, and our relationship has a romantic side that feels natural.",
+        "second": "{you}, you're mostly my love, and I'm lucky you're also my friend, which makes us stronger."
+      },
+      "family+friend": {
+        "even": "{you}, you're a friend who feels like family. I'm comfortable with you in a way that's rare.",
+        "first": "{you}, you feel mostly like family, and I'm lucky you're also my friend.",
+        "second": "{you}, you're mostly a friend, but part of you feels like family to me."
+      },
+      "foe+friend": {
+        "even": "{you}, we're friends who also clash. It's complicated, but I wouldn't call it meaningless.",
+        "first": "{you}, we argue more than we get along right now, though some friendship is still there.",
+        "second": "{you}, we're mostly friends, even if we clash sometimes and it gets tense."
+      },
+      "crush+foe": {
+        "even": "{you}, it's a love-hate thing: you annoy me and I like you, sometimes in the same minute.",
+        "first": "{you}, you irritate me, but my crush wins most of the time.",
+        "second": "{you}, we clash a lot, even if there's a little crush I keep trying to ignore."
+      },
+      "crush+stranger": {
+        "even": "{you}, I barely know you, yet I'm curious and a little drawn to you.",
+        "first": "{you}, I don't know you well, but my crush is already here, loud and clear.",
+        "second": "{you}, you're mostly a stranger, with just a tiny spark of a crush that I noticed."
+      }
+    },
+    "closing": {
+      "tense": "I'm saying this honestly, and I hope we can find peace someday.",
+      "mixed": "It's complicated, but we don't have to figure it all out today.",
+      "unsure": "I'm still figuring out what to call this. I'd rather be honest than pretend, and I'm not rushing it.",
+      "love": "You matter a lot to me, and I wanted you to know that.",
+      "new": "Maybe time will tell us more, and I'm open to getting to know you.",
+      "family": "Thank you for being family to me in all the ways that matter.",
+      "warm": "Thank you for being part of my life."
+    }
+  },
+  tl: {
+    "breakdown": "Ako si {me}, at para sa akin, {you}, ikaw ay {list}.",
+    "and": "at",
+    "more": "May {pct}% na \u201c{name}\u201d din sa halo.",
+    "strength": {
+      "full": "Hindi ito \u201csiguro\u201d para sa akin. Buong 100% ito.",
+      "strong": "Malakas ang {pct}% na ito, at hindi ako nalilito sa bahaging ito.",
+      "split": "Walang iisang tawag na sapat, kaya maraming pinili ko."
+    },
+    "same": "Kung pipili ako, mas {a} ka kaysa {b} para sa akin.",
+    "cats": {
+      "stranger": {
+        "lead": [
+          "{you}, hindi pa talaga kita kilala. Estranghero ka pa sa akin, at okay lang iyon.",
+          "{you}, halos estranghero ka pa sa akin ngayon, pero may kuryosidad ako sa iyo."
+        ],
+        "feel": [
+          "Kuryoso ako kung sino ka, at hindi ako nagmamadaling alamin.",
+          "May layo pa sa pagitan natin, at okay lang akong magsimula sa umpisa."
+        ],
+        "side": "May bahagi pa ring hindi ko alam tungkol sa iyo, dahil nagsisimula pa lang tayong magkakilala.",
+        "zero": "{you}, hindi ka na estranghero sa akin: 0% ng nararamdaman ko ay ang layo na iyon."
+      },
+      "enemy": {
+        "lead": [
+          "{you}, madalas tayong magkasagupa, at aaminin ko, mahirap maging magaan ang loob ko sa iyo ngayon.",
+          "{you}, may tensyon sa pagitan natin, at hindi ko ito kayang itanggi."
+        ],
+        "feel": [
+          "Kapag malapit ka, tensyonado ako, at mas gusto kong sabihin ito nang tapat kaysa magkunwari.",
+          "Mahirap magpakawala ng depensa kapag nandiyan ka, at pagod na akong magpanggap na madali ito."
+        ],
+        "side": "May tensyon din sa pagitan natin na hindi ko mapapalampas.",
+        "zero": "{you}, hindi kita tinitingnan bilang kaaway: 0% ng nararamdaman ko ay galit o tensyon."
+      },
+      "acquaintance": {
+        "lead": [
+          "{you}, kilala kita nang sapat para bumati kahit saan, at masaya akong nakikita ka.",
+          "{you}, kadalasan kakilala kita, at gusto kong nakikita ka."
+        ],
+        "feel": [
+          "Magaan at palakaibigan ang pakiramdam, walang bigat, magagaan na batian lang.",
+          "Nag-eenjoy ako sa maliliit nating sandali, kahit hindi pa tayo mas malalim."
+        ],
+        "side": "Kakilala rin kita, at masaya akong nakakasalubong ka.",
+        "zero": "{you}, hindi ito pakiramdam ng simpleng kakilala: 0% itong kaswal."
+      },
+      "friend": {
+        "lead": [
+          "{you}, tunay kang kaibigan sa akin. Pinagkakatiwalaan kita at masaya akong nasa buhay kita.",
+          "{you}, kadalasan kaibigan ang turing ko sa iyo, masaya kang kasama at kausap."
+        ],
+        "feel": [
+          "Kapag kasama ka, nakakapagpahinga ako, nakakatawa, at nasasabi ko ang laman ng isip ko.",
+          "Pinagagaan mo ang mga ordinaryo kong araw, at mas mahalaga iyon kaysa sa inaakala mo."
+        ],
+        "side": "May bahagi sa akin na simpleng kaibigan lang ang turing sa iyo.",
+        "zero": "{you}, maaaring kaibigan kita sa papel, pero 0% ng nararamdaman ko ay pagkakaibigan lang."
+      },
+      "bestfriend": {
+        "lead": [
+          "{you}, ikaw ang best friend ko. Nagagawa kong maging totoo sa harap mo.",
+          "{you}, halos best friend kita, ikaw ang una kong pinagsasabihan."
+        ],
+        "feel": [
+          "Kilala mo ako sa paraang kakaunti lang ang nakakaalam, kaya mahalaga ka sa akin.",
+          "Sa iyo ko unang sinasabi ang mga bagay bago kaninuman, at hindi ko na iyon pinag-iisipan."
+        ],
+        "side": "Best friend rin ang turing ko sa iyo, isang taong inaasahan ko.",
+        "zero": "{you}, kahit best friend kita sa maraming paraan, 0% ng nararamdaman ko ang nananatili sa kahong iyon."
+      },
+      "bff": {
+        "lead": [
+          "{you}, ikaw ang BFF ko, ang taong kasama ko sa lahat.",
+          "{you}, halos BFF kita, at nasa likod mo ako anuman ang mangyari."
+        ],
+        "feel": [
+          "Kahit magbago ang lahat, isa ka sa mga taong lagi kong pipiliin.",
+          "Nasa likod natin ang isa't isa, at hindi ko ito binabalewala."
+        ],
+        "side": "BFF rin ang turing ko sa iyo, isang taong lagi kong sasamahan.",
+        "zero": "{you}, baka BFF kita, pero 0% ng nararamdaman ko ay pang-BFF."
+      },
+      "sibling": {
+        "lead": [
+          "{you}, parang kapatid ang turing ko sa iyo. Nagbibiruan tayo, pero lagi kitang poprotektahan.",
+          "{you}, kadalasan parang pamilya ka sa akin, parang kapatid na pinili ko."
+        ],
+        "feel": [
+          "Poprotektahan kita, aasarin kita, at pupunta pa rin ako sa pinto mo kahit hatinggabi.",
+          "Tapat at kahit ano pa man ang malasakit na ito, hindi na kailangang ipaliwanag."
+        ],
+        "side": "May bahagi sa akin na parang kapatid ang turing sa iyo, na ipagtatanggol ko agad.",
+        "zero": "{you}, hindi kita tinitingnan na parang kapatid: 0% iyon ng nararamdaman ko."
+      },
+      "parents": {
+        "lead": [
+          "{you}, parang magulang ang turing ko sa iyo. Hinahangaan kita at nagpapasalamat ako sa malasakit mo.",
+          "{you}, kadalasan parang magulang ang turing ko sa iyo, may gumagabay at nagmamalasakit sa akin."
+        ],
+        "feel": [
+          "Nagpapasalamat ako sa bawat gabay, pakikinig, at paniniwala mo sa akin.",
+          "Parang ligtas na lugar ang malasakit mo na laging mababalikan ko."
+        ],
+        "side": "May bahagi sa akin na tumitingala sa iyo na parang magulang.",
+        "zero": "{you}, hindi kita tinitingnan na parang magulang: 0% iyon ng nararamdaman ko."
+      },
+      "crush": {
+        "lead": [
+          "{you}, malaki ang crush ko sa iyo. Lumalakas ang tibok ng puso ko kapag malapit ka.",
+          "{you}, kadalasan crush kita. Napapangiti ako nang sobra kapag ikaw ang usapan."
+        ],
+        "feel": [
+          "Lahat ng ginagawa mo ay parang mas malaki kaysa sa totoo, at napapansin ko lahat.",
+          "Kinakabahan ako, nag-ooverthink, at napapangiti sa phone, dahil lang sa iyo."
+        ],
+        "side": "May kaunti rin akong crush sa iyo, at inaalam ko pa kung ano ang gagawin ko rito.",
+        "zero": "{you}, walang crush dito: 0% ng nararamdaman ko ang kilig na iyon."
+      },
+      "partner": {
+        "lead": [
+          "{you}, ikaw ang boyfriend o girlfriend ko, at mahal kita nang lubos.",
+          "{you}, kadalasan boyfriend o girlfriend ang turing ko sa iyo, at gusto kong sabay tayong lumago."
+        ],
+        "feel": [
+          "Panatag, excited at inaalagaan ang pakiramdam ko, at gusto kitang patuloy na piliin.",
+          "Payapa at kapana-panabik ang magmahal sa iyo, at ayaw kong ituring itong basta lang."
+        ],
+        "side": "May bahagi sa atin na boyfriend at girlfriend na, at totoo at matamis iyon.",
+        "zero": "{you}, hindi pagiging boyfriend o girlfriend ang nararamdaman ko ngayon: 0% iyon sa ngayon."
+      },
+      "spouse": {
+        "lead": [
+          "{you}, ikaw ang asawang nakikita ko sa puso ko, ang taong gusto kong makasama habambuhay.",
+          "{you}, kadalasan ikaw ang nakikita kong kasama habambuhay, isang kinabukasang masaya kong bubuuin kasama ka."
+        ],
+        "feel": [
+          "Kapag iniisip ko ang hinaharap, nandoon ka na, pati sa tahimik at ordinaryong mga araw.",
+          "Hindi lang sandali ang gusto ko sa iyo, buong buhay, kasama ang lahat ng ordinaryong araw."
+        ],
+        "side": "May bahagi sa akin na nakikita ka na bilang taong gusto kong makasama habambuhay.",
+        "zero": "{you}, hindi kasama sa nararamdaman ko ngayon ang buong buhay na magkasama: 0% iyon sa ngayon."
+      }
+    },
+    "bridge": {
+      "friend>crush": "Ligtas at komportable ang pagkakaibigan, pero lumampas na rito ang nararamdaman ko, at mas gusto kong maging tapat kaysa itago ito.",
+      "friend>romance": "Hindi na sapat ang pagkakaibigan para ilarawan ito. Pagmamahal ang nararamdaman ko, at totoo ito.",
+      "friend>family": "Hindi ito simpleng pagiging magkaibigan. Mas malalim at mas maprotektahan ito.",
+      "friend>foe": "Hindi ito pagkakaibigan. Tensyon ito, at hindi ko ito maitatago bilang iba.",
+      "crush>friend": "Walang kilig dito, isang panatag at komportableng samahan lang, at okay iyon.",
+      "crush>family": "Parang pamilya ang malasakit ko sa iyo, hindi romantiko.",
+      "crush>foe": "Walang romantiko rito. Higit sa lahat ay banggaan.",
+      "romance>friend": "Wala akong romantikong iniisip. Payak at tapat na pagkakaibigan ang nararamdaman ko.",
+      "romance>crush": "Crush pa rin ito, kilig lang at wala pang mas seryoso, at hindi ako nagkukunwaring higit pa rito.",
+      "family>friend": "Hindi ito ang uri ng samahan ng magkapatid o magulang. Pagkakaibigan ito.",
+      "family>crush": "Hindi ito pakiramdam ng pamilya. Romantiko ang nararamdaman ko.",
+      "family>romance": "Hindi ito pagmamahal ng pamilya. Romantiko ito, diretsahan.",
+      "foe>friend": "Walang galit dito, init at tiwala lang.",
+      "foe>crush": "Hindi ako galit sa iyo. Kilig ang nandito na hindi ko mapatay.",
+      "foe>romance": "Wala nang galit dito, pagmamahal na lang.",
+      "stranger>crush": "Hindi na ako nakakaramdam na estranghero ka, at patunay ang crush ko."
+    },
+    "bridgeDefault": {
+      "stranger": "Masasabi kong nasa simula pa lang tayo ng pagkakakilala.",
+      "foe": "Hindi ako magkukunwaring mas malambot ito kaysa sa totoo.",
+      "friend": "Mainit, payak at tapat: ganyan kita tinitingnan.",
+      "family": "Maprotektahan at parang pamilya ang lapit na ito.",
+      "crush": "Kilig ang nandito na hindi ko mapatay.",
+      "romance": "Mas malalim ito kaysa kilig: pagmamahal ito."
+    },
+    "special": {
+      "crush+friend": {
+        "even": "{you}, nasa gitna ka para sa akin: kaibigang pinahahalagahan ko at crush na hindi ko maiwasan.",
+        "first": "{you}, mas malakas na ang crush sa akin kaysa sa pagkakaibigan, at kinakabahan at masaya ako rito.",
+        "second": "{you}, kadalasan kaibigan kita na pinahahalagahan ko, may tahimik na crush na hindi ko pa alam kung ano ang gagawin."
+      },
+      "friend+romance": {
+        "even": "{you}, ikaw ang pinakamalapit kong kaibigan at ang mahal ko. Magaan at kapana-panabik ang pakiramdam kapag kasama ka.",
+        "first": "{you}, kadalasan kaibigan kita, at may romantikong bahagi sa atin na natural ang dating.",
+        "second": "{you}, kadalasan ikaw ang mahal ko, at mabuti na rin na kaibigan kita, kaya mas matatag tayo."
+      },
+      "family+friend": {
+        "even": "{you}, kaibigan kang parang pamilya. Komportable ako sa iyo sa paraang bihira.",
+        "first": "{you}, kadalasan parang pamilya ka sa akin, at pinagpala akong kaibigan din kita.",
+        "second": "{you}, kadalasan kaibigan kita, pero may bahagi sa iyo na parang pamilya."
+      },
+      "foe+friend": {
+        "even": "{you}, magkaibigan tayo na minsan ay nagkakasagupa. Magulo, pero hindi ito walang kabuluhan.",
+        "first": "{you}, mas madalas na tayong nagtatalo kaysa nagkakasundo ngayon, kahit may natitira pang pagkakaibigan.",
+        "second": "{you}, kadalasan magkaibigan tayo, kahit minsan ay nagkakasagupa at nagiging tensyonado."
+      },
+      "crush+foe": {
+        "even": "{you}, love-hate ang meron tayo: naiinis ako sa iyo at gusto rin kita, minsan sa iisang minuto lang.",
+        "first": "{you}, naiinis ako sa iyo, pero kadalasan ay nananalo ang crush ko.",
+        "second": "{you}, madalas tayong magkasagupa, kahit may kaunting crush akong sinusubukang balewalain."
+      },
+      "crush+stranger": {
+        "even": "{you}, halos hindi pa kita kilala, pero may kuryosidad at kaunting hatak ako sa iyo.",
+        "first": "{you}, hindi pa kita kilala nang husto, pero narito na ang crush ko, malakas at malinaw.",
+        "second": "{you}, kadalasan estranghero ka pa, may maliit na kislap ng crush na napansin ko."
+      }
+    },
+    "closing": {
+      "tense": "Tapat kong sinasabi ito, at sana balang araw ay makahanap tayo ng kapayapaan.",
+      "mixed": "Magulo ito, pero hindi natin kailangang ayusin ang lahat ngayon.",
+      "unsure": "Hindi ko pa alam kung ano ang itatawag dito. Mas gusto kong maging tapat kaysa magkunwari, at hindi ako nagmamadali.",
+      "love": "Mahalaga ka sa akin, at gusto kong malaman mo iyon.",
+      "new": "Baka ang panahon ang magsabi ng higit pa, at bukas ako na makilala ka.",
+      "family": "Salamat sa pagiging pamilya sa akin sa lahat ng paraang mahalaga.",
+      "warm": "Salamat sa pagiging bahagi ng buhay ko."
+    }
+  }
+};
+
+
+// ===== 1. STATE (what the page remembers) =====
+let lang = "tgl";          // default language: Taglish
+let selected = [];         // category ids, in the order they were tapped
+let pct = {};              // pct["friend"] = 60
+let customMsg = null;      // the message you edited by hand: { sig: "...", text: "..." }
+
+// ===== 2. ELEMENTS =====
+const langSelects = document.querySelectorAll(".lang-select");
+const introScreen = document.getElementById("introScreen");
+const mainScreen = document.getElementById("mainScreen");
+const senderInput = document.getElementById("senderName");
+const recipientInput = document.getElementById("recipientName");
+const chipsBox = document.getElementById("chips");
+const maxHint = document.getElementById("maxHint");
+const rowsBox = document.getElementById("rows");
+const card = document.getElementById("card");
+const cardNames = document.getElementById("cardNames");
+const donut = document.getElementById("donut");
+const donutEmoji = document.getElementById("donutEmoji");
+const donutTop = document.getElementById("donutTop");
+const legend = document.getElementById("legend");
+const messageEl = document.getElementById("message");
+const editMsgBtn = document.getElementById("editMsgBtn");
+const saveBtn = document.getElementById("saveBtn");
+const shareBtn = document.getElementById("shareBtn");
+const mood = document.getElementById("mood");
+
+// ===== 3. SMALL HELPERS =====
+function sum(arr) {
+  return arr.reduce(function (a, b) { return a + b; }, 0);
+}
+function clamp(n, lo, hi) {
+  return Math.max(lo, Math.min(hi, n));
+}
+function hexToRgb(hex) {
+  return [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+}
+function rgb(c) {
+  return "rgb(" + c.join(",") + ")";
+}
+function brightness(c) {
+  return (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255;
+}
+function mixColor(a, b, t) {
+  return a.map(function (x, i) { return Math.round(x + (b[i] - x) * t); });
+}
+// Dark or white text, whichever is easier to read on top of this color
+function onColor(hex) {
+  return brightness(hexToRgb(hex)) > 0.45 ? "#14122e" : "#ffffff";
+}
+// A lighter copy of a color, so text in that color stays readable on dark backgrounds
+function readableColor(hex) {
+  const c = hexToRgb(hex);
+  const b = brightness(c);
+  if (b >= 0.6) return hex;
+  return rgb(mixColor(c, [255, 255, 255], Math.min(0.7, (0.65 - b) * 1.5)));
+}
+
+function me() {
+  return senderInput.value.trim() || UI[lang].defMe;
+}
+function you() {
+  return recipientInput.value.trim() || UI[lang].defYou;
+}
+function fillNames(text) {
+  return text.split("{me}").join(me()).split("{you}").join(you());
+}
+
+// ===== 4. CATEGORIES =====
+// The buttons are fixed. Only the name changes with the language.
+function getCats() {
+  return BASE_CATS.map(function (b) {
+    return { id: b.id, emoji: b.emoji, color: b.color, name: b.name[lang] };
+  });
+}
+
+// ===== 5. THE PERCENTAGE LOGIC =====
+// Splits a whole number (total) into whole numbers that follow the weights
+// and ALWAYS add up to exactly total ("largest remainder" method).
+function apportion(total, weights) {
+  const sumW = sum(weights);
+  const raw = weights.map(function (w) { return (total * w) / sumW; });
+  const base = raw.map(Math.floor);
+  const left = total - sum(base);
+  const order = raw
+    .map(function (r, i) { return { i: i, frac: r - Math.floor(r) }; })
+    .sort(function (a, b) { return b.frac - a.frac || a.i - b.i; });
+  for (let k = 0; k < left; k++) base[order[k].i]++;
+  return base;
+}
+
+// Rule: the category you change gets the new value;
+// the OTHERS share what is left, keeping their ratios (equal if they were all 0).
+function setPercent(id, value) {
+  const v = clamp(Math.round(value), 0, 100);
+  const others = selected.filter(function (x) { return x !== id; });
+  if (others.length === 0) {
+    pct[id] = 100;
+    return;
+  }
+  const weights = others.map(function (o) { return pct[o]; });
+  const shares = apportion(100 - v, sum(weights) > 0 ? weights : weights.map(function () { return 1; }));
+  pct[id] = v;
+  others.forEach(function (o, i) { pct[o] = shares[i]; });
+}
+
+// Rule: a new category starts with an equal share (100 / how many), taken from the others.
+function addCategory(id) {
+  if (selected.length === 0) {
+    selected.push(id);
+    pct[id] = 100;
+    return;
+  }
+  const share = Math.round(100 / (selected.length + 1));
+  selected.push(id);
+  pct[id] = 0;
+  setPercent(id, share);
+}
+
+// Rule: a removed category's share goes to the others, keeping their ratios.
+function removeCategory(id) {
+  selected = selected.filter(function (x) { return x !== id; });
+  delete pct[id];
+  if (selected.length === 0) return;
+  const weights = selected.map(function (x) { return pct[x]; });
+  const shares = apportion(100, sum(weights) > 0 ? weights : weights.map(function () { return 1; }));
+  selected.forEach(function (x, i) { pct[x] = shares[i]; });
+}
+
+function splitEvenly() {
+  if (selected.length === 0) return;
+  const shares = apportion(100, selected.map(function () { return 1; }));
+  selected.forEach(function (x, i) { pct[x] = shares[i]; });
+}
+
+// Makes sure saved data is valid: real categories only, and the total is exactly 100
+function normalize() {
+  const ids = getCats().map(function (c) { return c.id; });
+  selected = selected.filter(function (id) { return ids.indexOf(id) !== -1; }).slice(0, MAX_SELECTED);
+  Object.keys(pct).forEach(function (k) { if (selected.indexOf(k) === -1) delete pct[k]; });
+  if (selected.length === 0) return;
+  const weights = selected.map(function (id) { return Math.max(0, Number(pct[id]) || 0); });
+  const shares = apportion(100, sum(weights) > 0 ? weights : weights.map(function () { return 1; }));
+  selected.forEach(function (id, i) { pct[id] = shares[i]; });
+}
+
+// ALL picked categories (even the ones at 0%), biggest first. Zeros come last.
+function currentItems() {
+  const cats = getCats();
+  return selected
+    .map(function (id, i) {
+      return { cat: cats.find(function (c) { return c.id === id; }), pct: pct[id] || 0, order: i };
+    })
+    .filter(function (x) { return x.cat; })
+    .sort(function (a, b) { return b.pct - a.pct || a.order - b.order; });
+}
+
+// Only the picks that have more than 0% (used for the donut, colors and mood)
+function activeItems() {
+  return currentItems().filter(function (x) { return x.pct > 0; });
+}
+
+// ===== 6. THE MESSAGE WRITER =====
+function listText(items, andWord) {
+  const parts = items.map(function (x) { return x.pct + "% " + x.cat.name; });
+  if (parts.length === 1) return parts[0];
+  return parts.slice(0, -1).join(", ") + " " + andWord + " " + parts[parts.length - 1];
+}
+
+// A short code for the current picks + percentages + language.
+// If it changes, a hand-edited message no longer matches and is dropped.
+function compositionSig() {
+  return lang + "|" + currentItems().map(function (x) { return x.cat.id + ":" + x.pct; }).join(",");
+}
+// A small number made from the code, so the wording varies but stays the same for the same picks
+function seedOf(sig) {
+  let h = 0;
+  for (let i = 0; i < sig.length; i++) h = (h * 31 + sig.charCodeAt(i)) % 100003;
+  return h;
+}
+
+// A special sentence for well-known pairs (like Friend + Crush)
+function findSpecial(a, b, T) {
+  const ga = GROUP[a.cat.id];
+  const gb = GROUP[b.cat.id];
+  if (!ga || !gb || ga === gb) return null;
+  const key = [ga, gb].sort().join("+");
+  const entry = T.special[key];
+  if (!entry) return null;
+  if (Math.abs(a.pct - b.pct) <= 15) return entry.even;
+  return ga === key.split("+")[0] ? entry.first : entry.second;
+}
+
+// Which closing line fits the whole mix
+function pickClosing(items) {
+  const s = { crush: 0, love: 0, friend: 0, family: 0, foe: 0, stranger: 0 };
+  items.forEach(function (x) {
+    const g = GROUP[x.cat.id];
+    if (g === "romance") s.love += x.pct;
+    else if (g) s[g] += x.pct;
+  });
+  if (s.foe >= 50) return "tense";
+  if (s.foe >= 25 && s.friend + s.family + s.crush + s.love >= 25) return "mixed";
+  if (s.crush >= 25 && s.friend >= 25 && s.love < 30) return "unsure";
+  if (s.crush + s.love >= 60) return "love";
+  if (s.stranger >= 50) return "new";
+  if (s.family >= 50) return "family";
+  return "warm";
+}
+
+// Builds the whole message. It talks about EVERY pick, including the ones at 0%.
+function buildMessage() {
+  const all = currentItems();
+  if (all.length === 0) return "";
+  const act = all.filter(function (x) { return x.pct > 0; });
+  const zeros = all.filter(function (x) { return x.pct === 0; });
+  const T = MSG[lang];
+  const seed = seedOf(compositionSig());
+  const dom = act[0];
+  const sec = act[1];
+  const bank = T.cats[dom.cat.id];
+  const parts = [];
+
+  // 1) the full list, with the 0% ones too
+  parts.push(T.breakdown.replace("{list}", listText(all, T.and)));
+
+  // 2) the biggest feeling: a pair sentence if two different kinds are close, else its own words
+  const special = sec && sec.pct >= 20 ? findSpecial(dom, sec, T) : null;
+  parts.push(special || (dom.pct >= 75 ? bank.lead[0] : bank.lead[1]));
+  parts.push(bank.feel[seed % 2]);
+
+  // 3) how strong it is
+  if (dom.pct === 100) parts.push(T.strength.full);
+  else if (dom.pct >= 75) parts.push(T.strength.strong.replace("{pct}", dom.pct));
+  else if (sec && sec.pct >= 30) parts.push(T.strength.split);
+
+  // 4) the second biggest (when there was no pair sentence)
+  if (!special && sec && sec.pct >= 15) parts.push(T.cats[sec.cat.id].side);
+
+  // 5) smaller extras (third place and below)
+  act.slice(2).filter(function (x) { return x.pct >= 10; }).slice(0, 2).forEach(function (x) {
+    parts.push(T.more.replace("{pct}", x.pct).split("{name}").join(x.cat.name));
+  });
+
+  // 6) the picks you set to 0%: say what that means, so nothing is left unexplained
+  zeros.slice(0, 2).forEach(function (z, i) {
+    const gz = GROUP[z.cat.id];
+    const gd = GROUP[dom.cat.id];
+    if (gz === gd) {
+      parts.push(T.same.split("{a}").join(dom.cat.name).split("{b}").join(z.cat.name));
+      return;
+    }
+    parts.push(T.cats[z.cat.id].zero);
+    if (i === 0) parts.push(T.bridge[gz + ">" + gd] || T.bridgeDefault[gd]);
+  });
+
+  // 7) closing
+  parts.push(T.closing[pickClosing(act)]);
+  return parts.join(" ");
+}
+
+// The message that is shown and saved: your hand-edited one, or the written one
+function displayedMessage() {
+  if (customMsg && customMsg.sig === compositionSig()) return customMsg.text;
+  return fillNames(buildMessage());
+}
+
+// ===== 7. THEME (background, colors, floating things) =====
+function capBrightness(c, max) {
+  const b = brightness(c);
+  return b > max ? c.map(function (x) { return Math.round(x * (max / b)); }) : c;
+}
+
+function moodFor(items) {
+  let romance = 0, warm = 0, foe = 0;
+  items.forEach(function (x) {
+    const g = GROUP[x.cat.id];
+    if (g === "crush" || g === "romance") romance += x.pct;
+    else if (g === "friend" || g === "family") warm += x.pct;
+    else if (g === "foe") foe += x.pct;
+  });
+  if (foe >= 35 && foe >= romance) return { mode: "rain", share: foe };
+  if (romance >= 35) return { mode: "hearts", share: romance };
+  if (warm >= 50) return { mode: "sparkles", share: warm };
+  return { mode: "none", share: 0 };
+}
+
+const PARTICLES = 24;
+let moodMode = "none";
+
+function buildMood(mode) {
+  mood.innerHTML = "";
+  moodMode = mode;
+  if (mode === "none") return;
+  const icons = mode === "hearts"
+    ? ["\uD83D\uDC97", "\uD83D\uDC95", "\uD83D\uDC96", "\uD83D\uDC98"]
+    : ["\u2728", "\u2B50", "\uD83C\uDF1F"];
+  for (let i = 0; i < PARTICLES; i++) {
+    const p = document.createElement("span");
+    if (mode === "rain") {
+      p.className = "particle rain-p";
+      p.style.height = 14 + Math.random() * 16 + "px";
+      p.style.animationDuration = 1.1 + Math.random() * 1.4 + "s";
+    } else {
+      p.className = "particle heart-p";
+      p.textContent = icons[i % icons.length];
+      p.style.fontSize = 14 + Math.random() * 20 + "px";
+      p.style.animationDuration = 7 + Math.random() * 7 + "s";
+    }
+    p.style.left = Math.random() * 100 + "%";
+    p.style.animationDelay = -Math.random() * 10 + "s";
+    mood.appendChild(p);
+  }
+}
+
+function applyTheme(items) {
+  const root = document.documentElement.style;
+  let top = [16, 20, 52];
+  let bottom = [40, 38, 92];
+  let accent = "#9aa7c0";
+  let accent2 = "#7aa2e3";
+
+  if (items.length > 0) {
+    let avg = [0, 0, 0];
+    items.forEach(function (x) {
+      const c = hexToRgb(x.cat.color);
+      avg = avg.map(function (v, i) { return v + (c[i] * x.pct) / 100; });
+    });
+    top = mixColor(top, avg, 0.16);
+    bottom = capBrightness(mixColor(bottom, avg, 0.42), 0.4);
+    accent = items[0].cat.color;
+    accent2 = items.length > 1 ? items[1].cat.color : accent;
+  }
+
+  root.setProperty("--bg-top", rgb(top));
+  root.setProperty("--bg-bottom", rgb(bottom));
+  root.setProperty("--accent", accent);
+  root.setProperty("--accent2", accent2);
+  root.setProperty("--accent-text", readableColor(accent));
+  root.setProperty("--on-accent", onColor(accent));
+
+  const m = moodFor(items);
+  if (m.mode !== moodMode) buildMood(m.mode);
+  const count = Math.ceil((m.share / 100) * PARTICLES);
+  for (let i = 0; i < mood.children.length; i++) {
+    mood.children[i].hidden = i >= count;
+  }
+}
+
+// ===== 8. DRAWING THE PAGE =====
+function makeEl(tag, className, text) {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+// Step 1: the category buttons
+function renderChips() {
+  chipsBox.innerHTML = "";
+  getCats().forEach(function (c) {
+    const b = makeEl("button", "chip", c.emoji + " " + c.name);
+    b.type = "button";
+    b.dataset.id = c.id;
+    b.setAttribute("aria-pressed", selected.indexOf(c.id) !== -1 ? "true" : "false");
+    b.style.setProperty("--c", c.color);
+    b.style.setProperty("--on-c", onColor(c.color));
+    chipsBox.appendChild(b);
+  });
+}
+
+// Step 2: one row (name, number, slider, +/- buttons) for each picked category
+const rowRefs = {};
+
+function renderRows() {
+  rowsBox.innerHTML = "";
+  Object.keys(rowRefs).forEach(function (k) { delete rowRefs[k]; });
+
+  if (selected.length === 0) {
+    rowsBox.appendChild(makeEl("p", "hint", UI[lang].emptyRows));
+    return;
+  }
+
+  const cats = getCats();
+  selected.forEach(function (id) {
+    const c = cats.find(function (x) { return x.id === id; });
+    if (!c) return;
+
+    const row = makeEl("div", "row");
+    row.style.setProperty("--c", c.color);
+
+    const top = makeEl("div", "row-top");
+    const name = makeEl("span", "row-name", c.emoji + " " + c.name);
+    const num = document.createElement("input");
+    num.type = "number";
+    num.className = "pct-input";
+    num.min = 0;
+    num.max = 100;
+    num.step = 1;
+    num.inputMode = "numeric";
+    num.setAttribute("aria-label", c.name + " %");
+    const sign = makeEl("span", "pct-sign", "%");
+    const rm = makeEl("button", "round-btn", "\u00D7");
+    rm.type = "button";
+    rm.setAttribute("aria-label", UI[lang].removeAria + " " + c.name);
+    top.appendChild(name);
+    top.appendChild(num);
+    top.appendChild(sign);
+    top.appendChild(rm);
+
+    const bottom = makeEl("div", "row-bottom");
+    const minus = makeEl("button", "round-btn", "\u2212");
+    minus.type = "button";
+    const slider = document.createElement("input");
+    slider.type = "range";
+    slider.min = 0;
+    slider.max = 100;
+    slider.step = 1;
+    const plus = makeEl("button", "round-btn", "+");
+    plus.type = "button";
+    bottom.appendChild(minus);
+    bottom.appendChild(slider);
+    bottom.appendChild(plus);
+
+    row.appendChild(top);
+    row.appendChild(bottom);
+    rowsBox.appendChild(row);
+    rowRefs[id] = { slider: slider, num: num, minus: minus, plus: plus };
+
+    slider.addEventListener("input", function () { changePercent(id, Number(slider.value)); });
+    num.addEventListener("input", function () {
+      if (num.value === "") return;                 // empty while typing
+      const n = Number(num.value);
+      if (Number.isNaN(n)) return;
+      changePercent(id, n);
+    });
+    num.addEventListener("blur", function () { num.value = pct[id]; });
+    minus.addEventListener("click", function () { changePercent(id, pct[id] - 1); });
+    plus.addEventListener("click", function () { changePercent(id, pct[id] + 1); });
+    rm.addEventListener("click", function () {
+      removeCategory(id);
+      refreshAll(true);
+    });
+  });
+  syncRows();
+}
+
+// Updates the numbers and sliders without rebuilding the rows
+function syncRows() {
+  const only = selected.length === 1;
+  selected.forEach(function (id) {
+    const r = rowRefs[id];
+    if (!r) return;
+    r.slider.value = pct[id];
+    if (document.activeElement !== r.num || Number(r.num.value) !== pct[id]) r.num.value = pct[id];
+    r.slider.disabled = only;
+    r.num.disabled = only;
+    r.minus.disabled = only;
+    r.plus.disabled = only;
+  });
+}
+
+// Step 3: the result card
+function renderResult() {
+  const all = currentItems();
+  const items = all.filter(function (x) { return x.pct > 0; });
+  applyTheme(items);
+
+  cardNames.textContent = me() + " \u2192 " + you();
+  legend.innerHTML = "";
+
+  if (all.length === 0) {
+    donut.style.background = "rgba(255,255,255,0.12)";
+    donutEmoji.textContent = "\u2753";
+    donutTop.textContent = "";
+    messageEl.textContent = UI[lang].emptyMsg;
+    saveBtn.disabled = true;
+    shareBtn.disabled = true;
+    editMsgBtn.disabled = true;
+    return;
+  }
+
+  // the donut: one slice per category, clockwise from the top
+  let acc = 0;
+  const stops = items.map(function (x) {
+    const start = acc;
+    acc += x.pct;
+    return x.cat.color + " " + start + "% " + acc + "%";
+  });
+  donut.style.background = "conic-gradient(" + stops.join(", ") + ")";
+  donutEmoji.textContent = items[0].cat.emoji;
+  donutTop.textContent = items[0].pct + "%";
+
+  // the list shows every pick; the ones at 0% look dimmer
+  all.forEach(function (x) {
+    const row = makeEl("div", "lg-row" + (x.pct === 0 ? " zero" : ""));
+    row.style.setProperty("--c", x.cat.color);
+    const fill = makeEl("div", "lg-fill");
+    fill.style.width = x.pct + "%";
+    row.appendChild(fill);
+    row.appendChild(makeEl("span", "lg-dot"));
+    row.appendChild(makeEl("span", "lg-name", x.cat.emoji + " " + x.cat.name));
+    row.appendChild(makeEl("span", "lg-pct", x.pct + "%"));
+    legend.appendChild(row);
+  });
+
+  messageEl.textContent = displayedMessage();
+  saveBtn.disabled = false;
+  shareBtn.disabled = false;
+  editMsgBtn.disabled = false;
+}
+
+// Redraws what changed. rebuild = true when buttons were picked/removed or the language changed.
+function refreshAll(rebuild) {
+  if (rebuild) {
+    renderChips();
+    renderRows();
+  } else {
+    syncRows();
+  }
+  renderResult();
+  saveSettings();
+}
+
+function changePercent(id, value) {
+  setPercent(id, value);
+  refreshAll(false);
+}
+
+function toggleCategory(id) {
+  if (selected.indexOf(id) !== -1) {
+    removeCategory(id);
+  } else {
+    if (selected.length >= MAX_SELECTED) {
+      maxHint.textContent = UI[lang].maxMsg;
+      setTimeout(function () { maxHint.textContent = ""; }, 2500);
+      return;
+    }
+    addCategory(id);
+  }
+  refreshAll(true);
+}
+
+// ===== 9. SAVING AND LOADING (localStorage) =====
+function saveSettings() {
+  try {
+    localStorage.setItem("relationshipComposition", JSON.stringify({
+      me: senderInput.value, you: recipientInput.value, lang: lang,
+      selected: selected, pct: pct, customMsg: customMsg
+    }));
+  } catch (e) { /* storage blocked: ignore */ }
+}
+
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem("relationshipComposition");
+    if (!raw) return;
+    const s = JSON.parse(raw);
+    senderInput.value = s.me || "";
+    recipientInput.value = s.you || "";
+    if (s.lang === "tgl" || s.lang === "en" || s.lang === "tl") lang = s.lang;
+    if (Array.isArray(s.selected)) selected = s.selected;
+    if (s.pct && typeof s.pct === "object") pct = s.pct;
+    if (s.customMsg && typeof s.customMsg.sig === "string" && typeof s.customMsg.text === "string") customMsg = s.customMsg;
+  } catch (e) { /* bad data: ignore */ }
+}
+
+// ===== 10. LANGUAGE, LINKS =====
+function renderLinks() {
+  const box = document.getElementById("links");
+  box.innerHTML = "";
+  SITE_LINKS.forEach(function (item) {
+    const url = item.url.trim();
+    const ok = /^https?:\/\//i.test(url);       // only real web addresses
+    const a = document.createElement(ok ? "a" : "span");
+    a.className = "site-link" + (ok ? "" : " disabled");
+    if (ok) {
+      a.href = url;
+      a.target = "_blank";
+      a.rel = "noopener";
+    }
+    a.appendChild(makeEl("span", "ico", item.emoji));
+    a.appendChild(makeEl("span", "", item.label[lang]));
+    if (!ok) a.appendChild(makeEl("span", "tag", UI[lang].soon));
+    box.appendChild(a);
+  });
+}
+
+function applyLanguage() {
+  document.documentElement.lang = lang === "en" ? "en" : "tl";
+  langSelects.forEach(function (sel) { sel.value = lang; });
+  document.querySelectorAll("[data-i18n]").forEach(function (el) {
+    el.textContent = UI[lang][el.dataset.i18n];
+  });
+  document.querySelectorAll("[data-i18n-ph]").forEach(function (el) {
+    el.placeholder = UI[lang][el.dataset.i18nPh];
+  });
+  renderLinks();
+  refreshAll(true);
+}
+
+// ===== 11. EVENTS =====
+chipsBox.addEventListener("click", function (e) {
+  const b = e.target.closest(".chip");
+  if (b) toggleCategory(b.dataset.id);
+});
+
+document.getElementById("splitBtn").addEventListener("click", function () {
+  splitEvenly();
+  refreshAll(false);
+});
+document.getElementById("showBtn").addEventListener("click", function () {
+  card.scrollIntoView({ behavior: "smooth", block: "start" });
+});
+
+senderInput.addEventListener("input", function () { renderResult(); saveSettings(); });
+recipientInput.addEventListener("input", function () { renderResult(); saveSettings(); });
+
+// Both language menus (screen 1 and screen 2) change the same language
+langSelects.forEach(function (sel) {
+  sel.addEventListener("change", function () {
+    lang = sel.value;
+    applyLanguage();
+  });
+});
+
+// "Okay" button: leave screen 1, show screen 2
+document.getElementById("okBtn").addEventListener("click", function () {
+  introScreen.hidden = true;
+  mainScreen.hidden = false;
+  mainScreen.classList.add("screen-in");
+  window.scrollTo(0, 0);
+});
+
+// Floating hearts and sparkles on screen 1
+(function makeFloaters() {
+  const box = document.getElementById("introFloaters");
+  const icons = ["\uD83D\uDC97", "\uD83D\uDC95", "\u2728", "\uD83D\uDC96", "\uD83E\uDD0D", "\u2B50"];
+  for (let i = 0; i < 18; i++) {
+    const h = document.createElement("span");
+    h.className = "heart";
+    h.textContent = icons[i % icons.length];
+    h.style.left = Math.random() * 100 + "%";
+    h.style.fontSize = 14 + Math.random() * 22 + "px";
+    h.style.animationDuration = 7 + Math.random() * 7 + "s";
+    h.style.animationDelay = -Math.random() * 12 + "s";
+    box.appendChild(h);
+  }
+})();
+
+// ===== 12. EDIT MESSAGE POP-UP =====
+const msgModal = document.getElementById("msgModal");
+const msgText = document.getElementById("msgText");
+
+function openMsgModal() {
+  if (currentItems().length === 0) return;
+  msgText.value = displayedMessage();      // start from what is shown now
+  msgModal.hidden = false;
+  msgText.focus();
+}
+function closeMsgModal() {
+  msgModal.hidden = true;
+}
+
+editMsgBtn.addEventListener("click", openMsgModal);
+document.getElementById("msgCancel").addEventListener("click", closeMsgModal);
+msgModal.addEventListener("click", function (e) {
+  if (e.target === msgModal) closeMsgModal();     // tap outside the box
+});
+document.addEventListener("keydown", function (e) {
+  if (e.key === "Escape") closeMsgModal();
+});
+
+document.getElementById("msgSave").addEventListener("click", function () {
+  const text = msgText.value.trim();
+  if (text === "" || text === fillNames(buildMessage())) {
+    customMsg = null;                               // nothing changed: keep the written one
+  } else {
+    customMsg = { sig: compositionSig(), text: text };
+  }
+  closeMsgModal();
+  renderResult();
+  saveSettings();
+});
+
+document.getElementById("msgReset").addEventListener("click", function () {
+  customMsg = null;
+  closeMsgModal();
+  renderResult();
+  saveSettings();
+});
+
+// ===== 13. SAVE AS IMAGE (drawn with canvas, no library needed) =====
+function roundRectPath(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function wrapLines(ctx, text, maxWidth) {
+  const words = text.split(" ");
+  const lines = [];
+  let line = "";
+  words.forEach(function (word) {
+    const test = line ? line + " " + word : word;
+    if (ctx.measureText(test).width > maxWidth && line) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = test;
+    }
+  });
+  if (line) lines.push(line);
+  return lines;
+}
+
+function fitFont(ctx, text, weight, startSize, maxWidth) {
+  let size = startSize;
+  ctx.font = weight + " " + size + "px system-ui, sans-serif";
+  while (ctx.measureText(text).width > maxWidth && size > 20) {
+    size -= 2;
+    ctx.font = weight + " " + size + "px system-ui, sans-serif";
+  }
+}
+
+// Hearts, sparkles or rain scattered on the image (away from the text)
+function drawMood(ctx, W, H, items, isClear) {
+  const m = moodFor(items);
+  if (m.mode === "none") return;
+  ctx.save();
+  ctx.textAlign = "center";
+  if (m.mode === "rain") {
+    const count = Math.ceil((m.share / 100) * 90);
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "rgb(190,170,175)";
+    ctx.lineWidth = 4;
+    for (let i = 0; i < count; i++) {
+      const x = 40 + Math.random() * (W - 80);
+      const y = 40 + Math.random() * (H - 120);
+      if (!isClear(x, y)) continue;
+      const len = 40 + Math.random() * 70;
+      ctx.globalAlpha = 0.2 + Math.random() * 0.4;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - len * 0.12, y + len);
+      ctx.stroke();
+    }
+  } else {
+    const icons = m.mode === "hearts"
+      ? ["\uD83D\uDC97", "\uD83D\uDC95", "\uD83D\uDC96", "\uD83D\uDC98"]
+      : ["\u2728", "\u2B50", "\uD83C\uDF1F"];
+    const count = Math.ceil((m.share / 100) * 45);
+    for (let i = 0; i < count; i++) {
+      const x = 60 + Math.random() * (W - 120);
+      const y = 60 + Math.random() * (H - 120);
+      if (!isClear(x, y)) continue;
+      ctx.globalAlpha = 0.4 + Math.random() * 0.5;
+      ctx.font = 30 + Math.random() * 50 + "px system-ui, sans-serif";
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate((Math.random() - 0.5) * 0.8);
+      ctx.fillText(icons[i % icons.length], 0, 0);
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+
+function drawCard() {
+  const all = currentItems();                                         // every pick (0% too)
+  const items = all.filter(function (x) { return x.pct > 0; });       // only these make the donut
+  const W = 1080;
+  const text = displayedMessage();
+
+  // 1) measure the text first, so the image is exactly as tall as it needs to be
+  const m = document.createElement("canvas").getContext("2d");
+  m.font = "500 38px system-ui, sans-serif";
+  const msgLines = wrapLines(m, text, 820);
+
+  const lh = 54, rowH = 66;
+  const cx = W / 2, cy = 515, Ro = 230, Ri = 140;
+  const legendTop = cy + Ro + 50;
+  const legendH = all.length * rowH;
+  const boxTop = legendTop + legendH + 30;
+  const boxH = 70 + msgLines.length * lh;
+  const footerY = boxTop + boxH + 70;
+  const H = Math.max(1350, footerY + 70);
+
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+
+  // 2) background colors (same as the page)
+  let top = [16, 20, 52], bottom = [40, 38, 92], accent = "#9aa7c0";
+  if (items.length > 0) {
+    let avg = [0, 0, 0];
+    items.forEach(function (x) {
+      const c = hexToRgb(x.cat.color);
+      avg = avg.map(function (v, i) { return v + (c[i] * x.pct) / 100; });
+    });
+    top = mixColor(top, avg, 0.16);
+    bottom = capBrightness(mixColor(bottom, avg, 0.42), 0.4);
+    accent = items[0].cat.color;
+  }
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, rgb(top));
+  bg.addColorStop(1, rgb(bottom));
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // glow from the biggest category
+  const glow = ctx.createRadialGradient(W / 2, 0, 0, W / 2, 0, H * 0.7);
+  glow.addColorStop(0, "rgba(" + hexToRgb(accent).join(",") + ",0.35)");
+  glow.addColorStop(1, "rgba(" + hexToRgb(accent).join(",") + ",0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+
+  // 3) hearts / sparkles / rain, kept away from the text and the donut
+  const avoid = [
+    { x: 70,  y: 90,  w: 940, h: 160 },
+    { x: 90,  y: legendTop - 10, w: 900, h: legendH + 20 },
+    { x: 90,  y: boxTop, w: 900, h: boxH },
+    { x: 300, y: footerY - 50, w: 480, h: 70 }
+  ];
+  function isClear(x, y) {
+    if (Math.hypot(x - cx, y - cy) < Ro + 25) return false;
+    return !avoid.some(function (r) { return x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h; });
+  }
+  drawMood(ctx, W, H, items, isClear);
+
+  // 4) panel
+  roundRectPath(ctx, 50, 50, W - 100, H - 100, 48);
+  ctx.fillStyle = "rgba(14,10,40,0.5)";
+  ctx.fill();
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = accent;
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#e6e8fb";
+  ctx.font = "600 34px system-ui, sans-serif";
+  ctx.fillText(UI[lang].cardTitle.toUpperCase(), cx, 135);
+
+  const namesText = me() + " \u2192 " + you();
+  ctx.fillStyle = "#f3f4ff";
+  fitFont(ctx, namesText, "700", 56, 880);
+  ctx.fillText(namesText, cx, 215);
+
+  // 5) the donut
+  let angle = -Math.PI / 2;
+  items.forEach(function (x) {
+    const next = angle + (x.pct / 100) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, Ro, angle, next);
+    ctx.arc(cx, cy, Ri, next, angle, true);
+    ctx.closePath();
+    ctx.fillStyle = x.cat.color;
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "rgba(20,16,47,0.9)";
+    ctx.stroke();
+    angle = next;
+  });
+  ctx.beginPath();
+  ctx.arc(cx, cy, Ri - 4, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(20,16,47,0.92)";
+  ctx.fill();
+  if (items.length > 0) {
+    ctx.fillStyle = "#f3f4ff";
+    ctx.font = "100px system-ui, sans-serif";
+    ctx.fillText(items[0].cat.emoji, cx, cy + 15);
+    ctx.fillStyle = readableColor(items[0].cat.color);
+    ctx.font = "800 58px system-ui, sans-serif";
+    ctx.fillText(items[0].pct + "%", cx, cy + 90);
+  }
+
+  // 6) the legend: every picked button with its percentage
+  all.forEach(function (x, i) {
+    const y = legendTop + i * rowH;
+    const dim = x.pct === 0 ? 0.6 : 1;           // 0% picks are drawn dimmer
+    ctx.save();
+    roundRectPath(ctx, 90, y, 900, rowH - 12, 22);
+    ctx.fillStyle = "rgba(0,0,0,0.30)";
+    ctx.fill();
+    ctx.clip();
+    ctx.globalAlpha = 0.35 * dim;
+    ctx.fillStyle = x.cat.color;
+    ctx.fillRect(90, y, (900 * x.pct) / 100, rowH - 12);
+    ctx.restore();
+
+    ctx.save();
+    ctx.globalAlpha = dim;
+    ctx.beginPath();
+    ctx.arc(125, y + (rowH - 12) / 2, 10, 0, Math.PI * 2);
+    ctx.fillStyle = x.cat.color;
+    ctx.fill();
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#f3f4ff";
+    fitFont(ctx, x.cat.emoji + " " + x.cat.name, "600", 34, 600);
+    ctx.fillText(x.cat.emoji + " " + x.cat.name, 155, y + 38);
+    ctx.textAlign = "right";
+    ctx.font = "800 36px system-ui, sans-serif";
+    ctx.fillText(x.pct + "%", 960, y + 38);
+    ctx.restore();
+  });
+
+  // 7) message box
+  roundRectPath(ctx, 90, boxTop, 900, boxH, 36);
+  ctx.fillStyle = "rgba(0,0,0,0.30)";
+  ctx.fill();
+
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#f3f4ff";
+  ctx.font = "500 38px system-ui, sans-serif";
+  msgLines.forEach(function (line, i) {
+    ctx.fillText(line, 130, boxTop + 40 + 38 + i * lh);
+  });
+
+  // 8) footer
+  ctx.textAlign = "center";
+  ctx.fillStyle = "rgba(255,255,255,0.8)";
+  ctx.font = "500 28px system-ui, sans-serif";
+  ctx.fillText("Relationship Composition", cx, footerY);
+
+  return canvas;
+}
+
+function downloadBlob(blob) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "relationship-composition.png";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+}
+
+saveBtn.addEventListener("click", function () {
+  drawCard().toBlob(downloadBlob, "image/png");
+});
+
+// The Share button only appears if the browser supports sharing
+if (navigator.share) shareBtn.hidden = false;
+
+shareBtn.addEventListener("click", function () {
+  drawCard().toBlob(function (blob) {
+    const file = new File([blob], "relationship-composition.png", { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: UI[lang].title }).catch(function () {});
+    } else {
+      downloadBlob(blob);
+    }
+  }, "image/png");
+});
+
+// ===== 14. COMMENT BOX (sends to your email through Web3Forms) =====
+const feedbackBox = document.getElementById("feedbackBox");
+const feedbackForm = document.getElementById("feedbackForm");
+const fbStatus = document.getElementById("fbStatus");
+const fbSend = document.getElementById("fbSend");
+
+// The box only appears after you paste your access key at the top of the script
+if (FEEDBACK_KEY.trim() !== "" && FEEDBACK_KEY !== "PASTE
