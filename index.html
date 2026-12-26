@@ -2369,4 +2369,51 @@ const fbStatus = document.getElementById("fbStatus");
 const fbSend = document.getElementById("fbSend");
 
 // The box only appears after you paste your access key at the top of the script
-if (FEEDBACK_KEY.trim() !== "" && FEEDBACK_KEY !== "PASTE
+if (FEEDBACK_KEY.trim() !== "" && FEEDBACK_KEY !== "ca8b37a5-65ed-41f6-8211-18159c909695") {
+  feedbackBox.hidden = false;
+}
+
+feedbackForm.addEventListener("submit", function (e) {
+  e.preventDefault();
+  const message = document.getElementById("fbMessage").value.trim();
+  if (message === "") return;
+
+  fbSend.disabled = true;
+  fbStatus.textContent = UI[lang].fbSending;
+
+  fetch("https://api.web3forms.com/submit", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Accept": "application/json" },
+    body: JSON.stringify({
+      access_key: FEEDBACK_KEY,
+      subject: "New comment on Relationship Composition",
+      from_name: "Relationship Composition",
+      name: document.getElementById("fbName").value.trim() || "(no name)",
+      message: message,
+      botcheck: document.getElementById("fbBot").checked    // hidden spam trap
+    })
+  })
+    .then(function (res) { return res.json(); })
+    .then(function (data) {
+      if (data.success) {
+        fbStatus.textContent = UI[lang].fbThanks;
+        feedbackForm.reset();
+      } else {
+        fbStatus.textContent = UI[lang].fbError;
+      }
+    })
+    .catch(function () {
+      fbStatus.textContent = UI[lang].fbError;
+    })
+    .then(function () {
+      fbSend.disabled = false;
+    });
+});
+
+// ===== 15. START =====
+loadSettings();
+normalize();
+applyLanguage();
+</script>
+</body>
+</html>
